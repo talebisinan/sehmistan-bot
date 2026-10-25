@@ -1,0 +1,9 @@
+services:
+  bot:
+    build: .
+    image: sehmistan-bot
+    env_file: .env
+    restart: unless-stopped
+    # To use a YouTube cookies file, uncomment and set YTDLP_COOKIES_FILE=/cookies/youtube-cookies.txt in .env
+    # volumes:
+    #   - ./youtube-cookies.txt:/cookies/youtube-cookies.txt:ro

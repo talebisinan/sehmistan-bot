@@ -10,14 +10,56 @@ A Discord music and voice utility bot powered by `discord.js`, `yt-dlp`, `ffmpeg
 - Voice moderation helpers: `/bam`, `/bambam`, `/takewalk`, `/lottery`
 - Utility commands: `/help`, `/perms`, `/clean`, `/say`, `/kufur`
 
-## Requirements
+## Setup
 
-- [Bun](https://bun.sh/)
-- `ffmpeg`
-- `yt-dlp`
-- Opus libraries
+### 1. Create a Discord application
 
-Install system dependencies:
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), create a new application.
+2. **General Information**: copy the **Application ID** (`CLIENT_ID`).
+3. **Bot**: click **Reset Token** and copy the token (`DISCORD_TOKEN`). Keep it secret.
+4. **OAuth2 → URL Generator**: select the `bot` and `applications.commands` scopes, plus the permissions View Channels, Send Messages, Manage Messages, Connect, Speak, and Move Members. Open the generated URL once per server to invite the bot.
+5. In Discord, enable **Settings → Advanced → Developer Mode**, then right-click each server → **Copy Server ID** (`GUILD_IDS`).
+
+### 2. Configure `.env`
+
+Copy the example file and fill in the values from step 1:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Required | Description |
+|---|---|---|
+| `DISCORD_TOKEN` | yes | Bot token |
+| `CLIENT_ID` | yes | Application ID |
+| `GUILD_IDS` | yes | Comma-separated server IDs to register slash commands in (`GUILD_ID` also works for a single server) |
+| `YTDLP_COOKIES_FILE` | no | Netscape-format cookies file for age/sign-in-restricted videos |
+| `YTDLP_COOKIES_BROWSER` | no | Browser to read cookies from (e.g. `firefox`); ignored when `YTDLP_COOKIES_FILE` is set; local runs only |
+| `YTDLP_JS_RUNTIMES` | no | JS runtime(s) passed to yt-dlp's `--js-runtimes` (the Docker image sets `bun`) |
+| `YTDLP_YOUTUBE_PLAYER_CLIENT` | no | YouTube player client(s) for yt-dlp; defaults to `android,tv_embedded` |
+
+`.env` is git-ignored and excluded from the Docker image.
+
+### 3a. Run with Docker (recommended)
+
+The only prerequisite is [Docker](https://www.docker.com/). Bun, ffmpeg, opus, and yt-dlp are all bundled into the image.
+
+```bash
+docker compose up -d --build   # build and start in the background
+docker compose logs -f         # follow logs
+docker compose restart         # apply .env changes
+docker compose down            # stop
+```
+
+The container reads `.env` from the project root and restarts automatically unless stopped. On startup the logs should show `Logged in as ...` and one `Slash commands registered` line per guild.
+
+To use YouTube cookies, place `youtube-cookies.txt` in the project root (it is git-ignored), uncomment the `volumes` block in `docker-compose.yml`, and set `YTDLP_COOKIES_FILE=/cookies/youtube-cookies.txt`. `YTDLP_COOKIES_BROWSER` does not work inside the container.
+
+When YouTube playback breaks, rebuild with `docker compose build --no-cache` to pick up the latest yt-dlp.
+
+### 3b. Run locally
+
+Install [Bun](https://bun.sh/), `ffmpeg`, `yt-dlp`, and the Opus libraries:
 
 ```bash
 # Debian/Ubuntu
@@ -25,49 +67,23 @@ sudo apt install -y ffmpeg libopus0 libopus-dev yt-dlp
 
 # Fedora
 sudo dnf install -y ffmpeg opus opus-devel yt-dlp
+
+# Windows
+winget install Oven-sh.Bun Gyan.FFmpeg yt-dlp.yt-dlp
 ```
 
-Install project dependencies:
+Then install dependencies and start the bot. Bun loads `.env` automatically.
 
 ```bash
 bun install
+bun run start   # or `bun run dev` for watch mode
 ```
 
-## Configuration
+### Troubleshooting
 
-Create `.env` in the project root:
-
-```env
-DISCORD_TOKEN=your_bot_token
-CLIENT_ID=your_application_id
-GUILD_IDS=server_id_1,server_id_2
-```
-
-Optional yt-dlp settings:
-
-```env
-# Use browser cookies for age/sign-in-restricted YouTube videos
-YTDLP_COOKIES_BROWSER=firefox
-
-# Or use an exported Netscape cookies file
-YTDLP_COOKIES_FILE=/absolute/path/to/youtube-cookies.txt
-
-# Optional yt-dlp tuning
-YTDLP_JS_RUNTIMES=node
-YTDLP_YOUTUBE_PLAYER_CLIENT=default
-```
-
-## Run
-
-```bash
-bun run start
-```
-
-Development/watch mode:
-
-```bash
-bun run dev
-```
+- **`apt-get update` fails during `docker compose build` with `Not live until ...`**: the system clock is behind. Sync it (on Windows: Settings → Time & language → Date & time → Sync now), then restart Docker (`wsl --shutdown` on Windows) and rebuild.
+- **Slash commands don't appear**: check that the bot was invited with the `applications.commands` scope and that the server ID is in `GUILD_IDS`.
+- **No audio or permission errors**: run `/perms` in Discord.
 
 ## Commands
 
