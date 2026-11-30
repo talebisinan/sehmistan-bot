@@ -20,6 +20,7 @@ type YtdlpEntry = {
 
 type YtdlpResponse = YtdlpEntry & {
   entries?: unknown;
+  _type?: unknown;
 };
 
 const YTDLP_METADATA_TIMEOUT_MS = 45_000;
@@ -43,7 +44,7 @@ export class YtdlpService {
     }
 
     const [track] = await this.searchTracks(searchOrUrl, 1);
-    if (!track) throw new Error("yt-dlp search returned no usable results");
+    if (!track) throw new Error(`No YouTube results for "${searchOrUrl}"`);
     return track;
   }
 
@@ -288,6 +289,7 @@ export class YtdlpService {
   private tracksFromResponse(response: YtdlpResponse): YtdlpTrack[] {
     const entries = Array.isArray(response.entries) ? response.entries : [];
     if (entries.length === 0) {
+      if (response._type === "playlist") return [];
       const track = this.trackFromEntry(response);
       return track ? [track] : [];
     }
