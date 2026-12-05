@@ -4,6 +4,7 @@ import type {
 } from "../PlayableTrackResolver";
 import type { YtdlpService } from "../YtdlpService";
 import type { MusicSourceStrategy } from "./MusicSourceStrategy";
+import { isYouTubePlaylistUrl, isYouTubeUrl, looksLikeUrl } from "../../shared/youtube";
 
 const MAX_COLLECTION_TRACKS = 100;
 
@@ -14,7 +15,7 @@ export class YouTubeSourceStrategy implements MusicSourceStrategy {
   constructor(private readonly ytdlp: YtdlpService) {}
 
   canHandle(input: string): boolean {
-    return this.isYouTubeInput(input) || !this.looksLikeUrl(input);
+    return isYouTubeUrl(input) || !looksLikeUrl(input);
   }
 
   async resolveTrack(input: string): Promise<PlayableTrack> {
@@ -22,7 +23,7 @@ export class YouTubeSourceStrategy implements MusicSourceStrategy {
   }
 
   async resolveCollection(input: string): Promise<PlayableCollection | null> {
-    if (!this.isYouTubePlaylistUrl(input)) return null;
+    if (!isYouTubePlaylistUrl(input)) return null;
 
     const tracks = await this.ytdlp.fetchPlaylist(input, MAX_COLLECTION_TRACKS);
     return {
@@ -31,31 +32,5 @@ export class YouTubeSourceStrategy implements MusicSourceStrategy {
       failed: 0,
       source: "youtube",
     };
-  }
-
-  private isYouTubeInput(input: string): boolean {
-    return input.includes("youtube.com") || input.includes("youtu.be");
-  }
-
-  private isYouTubePlaylistUrl(input: string): boolean {
-    try {
-      const parsed = new URL(input);
-      return (
-        parsed.hostname.includes("youtube.com") &&
-        parsed.pathname === "/playlist" &&
-        !!parsed.searchParams.get("list")
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  private looksLikeUrl(input: string): boolean {
-    try {
-      new URL(input);
-      return true;
-    } catch {
-      return false;
-    }
   }
 }

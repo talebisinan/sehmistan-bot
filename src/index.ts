@@ -1,3 +1,4 @@
+import "./shared/logging";
 import { config } from "./config";
 import { Bot } from "./bot/Bot";
 import { CommandRegistry } from "./bot/CommandRegistry";

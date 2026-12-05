@@ -12,7 +12,8 @@ import {
   entersState,
 } from "@discordjs/voice";
 import { readdir } from "fs/promises";
-import { sleep } from "../shared/format";
+import { formatDuration, sleep } from "../shared/format";
+import { extractVideoId, isYouTubeUrl } from "../shared/youtube";
 import type { VoiceBasedChannel } from "discord.js";
 import { spawn, ChildProcess } from "child_process";
 import {
@@ -85,14 +86,12 @@ type ResolvedTrack = PlayableTrack & {
   duration?: string;
 };
 
-export function formatDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  if (h > 0) {
-    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  }
-  return `${m}:${String(s).padStart(2, "0")}`;
+/** ffmpeg args decoding stdin to 48 kHz stereo s16le PCM, written to `output`. */
+function buildFfmpegArgs(seekSeconds: number, output: string): string[] {
+  const args = ["-i", "pipe:0"];
+  if (seekSeconds > 0) args.push("-ss", String(seekSeconds));
+  args.push("-f", "s16le", "-ar", "48000", "-ac", "2", "-loglevel", "error", output);
+  return args;
 }
 
 /**
@@ -218,7 +217,7 @@ export class MusicService {
       seedTitle = resolved.title;
     }
 
-    const videoId = this.extractVideoId(seedUrl);
+    const videoId = extractVideoId(seedUrl);
     if (!videoId)
       throw new Error(
         "Could not extract a YouTube video ID to seed the radio.",
@@ -254,21 +253,6 @@ export class MusicService {
       })),
     };
   }
-
-
-  private extractVideoId(url: string): string | null {
-    try {
-      const parsed = new URL(url);
-      if (parsed.hostname.includes("youtube.com")) {
-        return parsed.searchParams.get("v");
-      } else if (parsed.hostname === "youtu.be") {
-        return parsed.pathname.slice(1).split("?")[0] ?? null;
-      }
-    } catch {}
-    return null;
-  }
-
-
 
   private async playCollection(
     channel: VoiceBasedChannel,
@@ -482,27 +466,6 @@ export class MusicService {
     if (!this.isPlaying && !this.isLoadingNext) this.playNext();
   }
 
-  private buildFfmpegArgs(seekSeconds: number): string[] {
-    const args = ["-i", "pipe:0"];
-    if (seekSeconds > 0) args.push("-ss", String(seekSeconds));
-    args.push(
-      "-f",
-      "s16le",
-      "-ar",
-      "48000",
-      "-ac",
-      "2",
-      "-loglevel",
-      "error",
-      "pipe:1",
-    );
-    return args;
-  }
-
-  private buildYtdlpArgs(url: string): string[] {
-    return this.ytdlp.buildStreamArgs(url);
-  }
-
   private startPrefetch(item: QueueItem): void {
     if (this.prefetchCache.has(item.url)) return;
     const durationSec = item.durationSec ?? 0;
@@ -512,26 +475,14 @@ export class MusicService {
       tmpdir(),
       `${TEMP_FILE_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2)}.pcm`,
     );
-    const ytdlp = spawn("yt-dlp", this.buildYtdlpArgs(item.url), {
-      stdio: ["ignore", "pipe", "pipe"],
+    // stderr is ignored, not piped: nothing reads it here, and yt-dlp's progress
+    // output would fill an unread pipe and stall the download.
+    const ytdlp = spawn("yt-dlp", this.ytdlp.buildStreamArgs(item.url), {
+      stdio: ["ignore", "pipe", "ignore"],
     });
-    const ffmpeg = spawn(
-      "ffmpeg",
-      [
-        "-i",
-        "pipe:0",
-        "-f",
-        "s16le",
-        "-ar",
-        "48000",
-        "-ac",
-        "2",
-        "-loglevel",
-        "error",
-        tmpPath,
-      ],
-      { stdio: ["pipe", "ignore", "pipe"] },
-    );
+    const ffmpeg = spawn("ffmpeg", buildFfmpegArgs(0, tmpPath), {
+      stdio: ["pipe", "ignore", "ignore"],
+    });
 
     ytdlp.stdout!.pipe(ffmpeg.stdin!);
     ytdlp.stdout!.on("error", (e: NodeJS.ErrnoException) => {
@@ -655,12 +606,12 @@ export class MusicService {
       } else {
         if (this.prefetchCache.has(item.url)) this.cancelPrefetchFor(item.url);
 
-        const ytdlp = spawn("yt-dlp", this.buildYtdlpArgs(item.url), {
+        const ytdlp = spawn("yt-dlp", this.ytdlp.buildStreamArgs(item.url), {
           stdio: ["ignore", "pipe", "pipe"],
         });
         this.ytdlpProcess = ytdlp;
 
-        const ffmpeg = spawn("ffmpeg", this.buildFfmpegArgs(seekSeconds), {
+        const ffmpeg = spawn("ffmpeg", buildFfmpegArgs(seekSeconds, "pipe:1"), {
           stdio: ["pipe", "pipe", "pipe"],
         });
         this.ffmpegProcess = ffmpeg;
@@ -802,10 +753,7 @@ export class MusicService {
   }
 
   private async resolveTrack(searchOrUrl: string): Promise<ResolvedTrack> {
-    const isUrl =
-      searchOrUrl.includes("youtube.com") || searchOrUrl.includes("youtu.be");
-
-    if (isUrl) {
+    if (isYouTubeUrl(searchOrUrl)) {
       console.log("🔗 YouTube URL detected");
     } else {
       console.log(`🔍 Searching for: ${searchOrUrl}`);

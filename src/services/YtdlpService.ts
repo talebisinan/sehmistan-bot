@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from "child_process";
+import { spawn } from "child_process";
+import { isYouTubeUrl } from "../shared/youtube";
 
 export interface YtdlpTrack {
   url: string;
@@ -7,7 +8,7 @@ export interface YtdlpTrack {
   channelName?: string;
 }
 
-type YtdlpEntry = {
+export type YtdlpEntry = {
   id?: unknown;
   url?: unknown;
   webpage_url?: unknown;
@@ -18,12 +19,19 @@ type YtdlpEntry = {
   uploader?: unknown;
 };
 
-type YtdlpResponse = YtdlpEntry & {
+export type YtdlpResponse = YtdlpEntry & {
   entries?: unknown;
   _type?: unknown;
 };
 
+interface YtdlpRunResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+}
+
 const YTDLP_METADATA_TIMEOUT_MS = 45_000;
+const YTDLP_UPDATE_TIMEOUT_MS = 120_000;
 const YTDLP_UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -52,27 +60,8 @@ export class YtdlpService {
     this.updateTimer = null;
   }
 
-  private selfUpdate(): Promise<void> {
-    return new Promise((resolve) => {
-      const proc = spawn("yt-dlp", ["-U"], { stdio: ["ignore", "pipe", "pipe"] });
-      let output = "";
-      proc.stdout?.on("data", (chunk) => (output += chunk.toString()));
-      proc.stderr?.on("data", (chunk) => (output += chunk.toString()));
-      proc.on("error", (error) => {
-        console.warn("⚠️ yt-dlp self-update could not start:", error.message);
-        resolve();
-      });
-      proc.on("close", (code) => {
-        const summary = output.trim().split("\n").pop() ?? "";
-        if (code === 0) console.log(`🔄 yt-dlp update check: ${summary}`);
-        else console.warn(`⚠️ yt-dlp self-update failed (${code}): ${summary}`);
-        resolve();
-      });
-    });
-  }
-
   async resolveTrack(searchOrUrl: string): Promise<YtdlpTrack> {
-    if (this.isYouTubeUrl(searchOrUrl)) {
+    if (isYouTubeUrl(searchOrUrl)) {
       try {
         return await this.fetchVideoInfo(searchOrUrl);
       } catch (error) {
@@ -87,68 +76,49 @@ export class YtdlpService {
   }
 
   async searchTracks(query: string, limit: number): Promise<YtdlpTrack[]> {
-    const response = await this.runYtdlpJson(
-      this.buildSearchArgs(query, limit),
-      "search",
-    );
-    return this.tracksFromResponse(response).slice(0, limit);
+    const response = await this.runJson(this.buildSearchArgs(query, limit), "search");
+    return tracksFromResponse(response).slice(0, limit);
   }
 
   async fetchPlaylist(url: string, limit: number): Promise<YtdlpTrack[]> {
-    const entries = await this.runYtdlpJsonLines(
-      this.buildPlaylistArgs(url, limit),
-      "playlist",
-    );
-    return entries
-      .map((entry) => this.trackFromEntry(entry))
-      .filter((track): track is YtdlpTrack => track !== null)
-      .slice(0, limit);
+    const entries = await this.runJsonLines(this.buildPlaylistArgs(url, limit), "playlist");
+    return tracksFromEntries(entries).slice(0, limit);
   }
 
   async fetchRadioTracks(videoId: string, limit: number): Promise<YtdlpTrack[]> {
     const radioUrl = `https://www.youtube.com/watch?v=${videoId}&list=RD${videoId}`;
-    const entries = await this.runYtdlpJsonLines(
-      this.buildPlaylistArgs(radioUrl, limit),
-      "radio",
-    );
-    return entries
-      .map((entry) => this.trackFromEntry(entry))
-      .filter((track): track is YtdlpTrack => track !== null)
-      .slice(0, limit);
+    const entries = await this.runJsonLines(this.buildPlaylistArgs(radioUrl, limit), "radio");
+    return tracksFromEntries(entries).slice(0, limit);
   }
 
   buildStreamArgs(url: string): string[] {
-    const args = ["-f", "bestaudio/best", "-o", "-", "--no-playlist"];
-    this.addSharedArgs(args);
-    args.push(url);
-    return args;
+    return [...["-f", "bestaudio/best", "-o", "-", "--no-playlist"], ...this.sharedArgs(), url];
+  }
+
+  private async selfUpdate(): Promise<void> {
+    try {
+      const { code, stdout, stderr } = await this.run(["-U"], "self-update", YTDLP_UPDATE_TIMEOUT_MS);
+      const summary = `${stdout}\n${stderr}`.trim().split("\n").pop() ?? "";
+      if (code === 0) console.log(`🔄 yt-dlp update check: ${summary}`);
+      else console.warn(`⚠️ yt-dlp self-update failed (${code}): ${summary}`);
+    } catch (error) {
+      console.warn("⚠️ yt-dlp self-update could not run:", error);
+    }
   }
 
   private async fetchVideoInfo(url: string): Promise<YtdlpTrack> {
-    const response = await this.runYtdlpJson(
-      this.buildVideoInfoArgs(url),
+    const response = await this.runJson(
+      ["--dump-single-json", "--skip-download", "--no-playlist", "--no-warnings", ...this.sharedArgs(), url],
       "video info",
     );
-    const track = this.trackFromEntry(response);
+    const track = trackFromEntry(response);
     if (!track) throw new Error("yt-dlp returned no usable video info");
     return track;
   }
 
-  private buildVideoInfoArgs(url: string): string[] {
-    const args = [
-      "--dump-single-json",
-      "--skip-download",
-      "--no-playlist",
-      "--no-warnings",
-    ];
-    this.addSharedArgs(args);
-    args.push(url);
-    return args;
-  }
-
   private buildSearchArgs(query: string, limit: number): string[] {
     const safeLimit = Math.max(1, Math.min(limit, 25));
-    const args = [
+    return [
       "--dump-single-json",
       "--flat-playlist",
       "--skip-download",
@@ -156,35 +126,32 @@ export class YtdlpService {
       "--no-warnings",
       "--default-search",
       `ytsearch${safeLimit}`,
+      ...this.sharedArgs(),
+      query,
     ];
-    this.addSharedArgs(args);
-    args.push(query);
-    return args;
   }
 
   private buildPlaylistArgs(url: string, limit: number): string[] {
-    const args = [
+    return [
       "--flat-playlist",
       "--dump-json",
       "--skip-download",
       "--no-warnings",
       "--playlist-end",
       String(Math.max(1, limit)),
+      ...this.sharedArgs(),
+      url,
     ];
-    this.addSharedArgs(args);
-    args.push(url);
-    return args;
   }
 
-  private addSharedArgs(args: string[]): void {
+  private sharedArgs(): string[] {
+    const args: string[] = [];
+
     // Only override yt-dlp's player clients when asked: its built-in defaults are
     // kept current with YouTube, a hardcoded list here goes stale.
     const youtubePlayerClient = process.env.YTDLP_YOUTUBE_PLAYER_CLIENT?.trim();
     if (youtubePlayerClient) {
-      args.push(
-        "--extractor-args",
-        `youtube:player_client=${youtubePlayerClient}`,
-      );
+      args.push("--extractor-args", `youtube:player_client=${youtubePlayerClient}`);
     }
 
     const jsRuntimes = process.env.YTDLP_JS_RUNTIMES?.trim();
@@ -199,6 +166,8 @@ export class YtdlpService {
       args.push("--cookies-from-browser", cookiesBrowser);
       this.logAuthConfigOnce(`🍪 yt-dlp cookies-from-browser: ${cookiesBrowser}`);
     }
+
+    return args;
   }
 
   private logAuthConfigOnce(message: string): void {
@@ -207,9 +176,37 @@ export class YtdlpService {
     this.hasLoggedAuthConfig = true;
   }
 
-  private runYtdlpJson(args: string[], label: string): Promise<YtdlpResponse> {
+  private async runJson(args: string[], label: string): Promise<YtdlpResponse> {
+    const { code, stdout, stderr } = await this.run(args, label);
+    if (code !== 0) {
+      throw new Error(`yt-dlp ${label} failed (${code}): ${stderr.trim() || "no stderr"}`);
+    }
+    try {
+      return JSON.parse(stdout) as YtdlpResponse;
+    } catch (error) {
+      throw new Error(`yt-dlp ${label} returned invalid JSON`, { cause: error });
+    }
+  }
+
+  /** Like runJson for `--dump-json` output; partial results survive a non-zero exit. */
+  private async runJsonLines(args: string[], label: string): Promise<YtdlpEntry[]> {
+    const { code, stdout, stderr } = await this.run(args, label);
+    const entries = parseJsonLines(stdout);
+    if (code !== 0 && entries.length === 0) {
+      throw new Error(`yt-dlp ${label} failed (${code}): ${stderr.trim() || "no stderr"}`);
+    }
+    if (stderr.trim()) console.warn(`⚠️ yt-dlp ${label}:`, stderr.trim());
+    return entries;
+  }
+
+  /** Runs yt-dlp to completion, killing it after `timeoutMs`. */
+  private run(
+    args: string[],
+    label: string,
+    timeoutMs = YTDLP_METADATA_TIMEOUT_MS,
+  ): Promise<YtdlpRunResult> {
     return new Promise((resolve, reject) => {
-      const proc = this.spawnYtdlp(args);
+      const proc = spawn("yt-dlp", args, { stdio: ["ignore", "pipe", "pipe"] });
       let stdout = "";
       let stderr = "";
       let settled = false;
@@ -219,14 +216,10 @@ export class YtdlpService {
         settled = true;
         proc.kill("SIGKILL");
         reject(new Error(`yt-dlp ${label} timed out`));
-      }, YTDLP_METADATA_TIMEOUT_MS);
+      }, timeoutMs);
 
-      proc.stdout?.on("data", (chunk) => {
-        stdout += chunk.toString();
-      });
-      proc.stderr?.on("data", (chunk) => {
-        stderr += chunk.toString();
-      });
+      proc.stdout?.on("data", (chunk) => (stdout += chunk.toString()));
+      proc.stderr?.on("data", (chunk) => (stderr += chunk.toString()));
 
       proc.on("error", (error) => {
         if (settled) return;
@@ -239,159 +232,69 @@ export class YtdlpService {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-
-        if (code !== 0) {
-          reject(
-            new Error(
-              `yt-dlp ${label} failed (${code}): ${stderr.trim() || "no stderr"}`,
-            ),
-          );
-          return;
-        }
-
-        try {
-          resolve(JSON.parse(stdout) as YtdlpResponse);
-        } catch (error) {
-          reject(new Error(`yt-dlp ${label} returned invalid JSON`, { cause: error }));
-        }
+        resolve({ code, stdout, stderr });
       });
     });
   }
+}
 
-  private runYtdlpJsonLines(
-    args: string[],
-    label: string,
-  ): Promise<YtdlpEntry[]> {
-    return new Promise((resolve, reject) => {
-      const proc = this.spawnYtdlp(args);
-      let raw = "";
-      let stderr = "";
-      let settled = false;
+// ── Pure parsing (exported for tests) ───────────────────────────────────────
 
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        proc.kill("SIGKILL");
-        reject(new Error(`yt-dlp ${label} timed out`));
-      }, YTDLP_METADATA_TIMEOUT_MS);
-
-      proc.stdout?.on("data", (chunk) => {
-        raw += chunk.toString();
-      });
-      proc.stderr?.on("data", (chunk) => {
-        stderr += chunk.toString();
-      });
-
-      proc.on("error", (error) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(error);
-      });
-
-      proc.on("close", (code) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-
-        const entries = raw
-          .split("\n")
-          .filter((line) => line.trim().startsWith("{"))
-          .map((line) => this.parseJsonLine(line))
-          .filter((entry): entry is YtdlpEntry => entry !== null);
-
-        if (code !== 0 && entries.length === 0) {
-          reject(
-            new Error(
-              `yt-dlp ${label} failed (${code}): ${stderr.trim() || "no stderr"}`,
-            ),
-          );
-          return;
-        }
-
-        if (stderr.trim()) console.warn(`⚠️ yt-dlp ${label}:`, stderr.trim());
-        resolve(entries);
-      });
+export function parseJsonLines(raw: string): YtdlpEntry[] {
+  return raw
+    .split("\n")
+    .filter((line) => line.trim().startsWith("{"))
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line) as YtdlpEntry];
+      } catch {
+        return [];
+      }
     });
+}
+
+export function tracksFromEntries(entries: YtdlpEntry[]): YtdlpTrack[] {
+  return entries
+    .map((entry) => trackFromEntry(entry))
+    .filter((track): track is YtdlpTrack => track !== null);
+}
+
+export function tracksFromResponse(response: YtdlpResponse): YtdlpTrack[] {
+  const entries = Array.isArray(response.entries) ? (response.entries as YtdlpEntry[]) : [];
+  if (entries.length === 0) {
+    if (response._type === "playlist") return [];
+    const track = trackFromEntry(response);
+    return track ? [track] : [];
   }
+  return tracksFromEntries(entries);
+}
 
-  private spawnYtdlp(args: string[]): ChildProcess {
-    return spawn("yt-dlp", args, { stdio: ["ignore", "pipe", "pipe"] });
-  }
+export function trackFromEntry(entry: YtdlpEntry): YtdlpTrack | null {
+  const str = (value: unknown) => (typeof value === "string" ? value : undefined);
 
-  private parseJsonLine(line: string): YtdlpEntry | null {
-    try {
-      return JSON.parse(line) as YtdlpEntry;
-    } catch {
-      return null;
-    }
-  }
+  const url = normalizeVideoUrl(
+    str(entry.webpage_url) ?? str(entry.original_url) ?? str(entry.url),
+    str(entry.id),
+  );
+  if (!url) return null;
 
-  private tracksFromResponse(response: YtdlpResponse): YtdlpTrack[] {
-    const entries = Array.isArray(response.entries) ? response.entries : [];
-    if (entries.length === 0) {
-      if (response._type === "playlist") return [];
-      const track = this.trackFromEntry(response);
-      return track ? [track] : [];
-    }
+  return {
+    url,
+    title: str(entry.title) ?? "Unknown",
+    durationSec:
+      typeof entry.duration === "number" && Number.isFinite(entry.duration)
+        ? Math.max(0, Math.floor(entry.duration))
+        : 0,
+    channelName: str(entry.channel) || str(entry.uploader) || undefined,
+  };
+}
 
-    return entries
-      .map((entry) => this.trackFromEntry(entry as YtdlpEntry))
-      .filter((track): track is YtdlpTrack => track !== null);
-  }
-
-  private trackFromEntry(entry: YtdlpEntry): YtdlpTrack | null {
-    const rawId = typeof entry.id === "string" ? entry.id : undefined;
-    const rawUrl = typeof entry.url === "string" ? entry.url : undefined;
-    const webpageUrl =
-      typeof entry.webpage_url === "string" ? entry.webpage_url : undefined;
-    const originalUrl =
-      typeof entry.original_url === "string" ? entry.original_url : undefined;
-
-    const url = this.normalizeVideoUrl(webpageUrl ?? originalUrl ?? rawUrl, rawId);
-    if (!url) return null;
-
-    return {
-      url,
-      title: typeof entry.title === "string" ? entry.title : "Unknown",
-      durationSec: this.parseDuration(entry.duration),
-      channelName: this.parseChannelName(entry),
-    };
-  }
-
-  private parseDuration(value: unknown): number {
-    return typeof value === "number" && Number.isFinite(value)
-      ? Math.max(0, Math.floor(value))
-      : 0;
-  }
-
-  private parseChannelName(entry: YtdlpEntry): string | undefined {
-    if (typeof entry.channel === "string" && entry.channel.length > 0) {
-      return entry.channel;
-    }
-    if (typeof entry.uploader === "string" && entry.uploader.length > 0) {
-      return entry.uploader;
-    }
-    return undefined;
-  }
-
-  private normalizeVideoUrl(
-    rawUrl: string | undefined,
-    rawId: string | undefined,
-  ): string | null {
-    if (rawUrl?.startsWith("http://") || rawUrl?.startsWith("https://")) {
-      return rawUrl;
-    }
-
-    if (rawUrl?.startsWith("/watch")) {
-      return `https://www.youtube.com${rawUrl}`;
-    }
-
-    const id = rawId ?? rawUrl;
-    return id ? `https://www.youtube.com/watch?v=${id}` : null;
-  }
-
-  private isYouTubeUrl(input: string): boolean {
-    return input.includes("youtube.com") || input.includes("youtu.be");
-  }
+function normalizeVideoUrl(
+  rawUrl: string | undefined,
+  rawId: string | undefined,
+): string | null {
+  if (rawUrl?.startsWith("http://") || rawUrl?.startsWith("https://")) return rawUrl;
+  if (rawUrl?.startsWith("/watch")) return `https://www.youtube.com${rawUrl}`;
+  const id = rawId ?? rawUrl;
+  return id ? `https://www.youtube.com/watch?v=${id}` : null;
 }

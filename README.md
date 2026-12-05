@@ -80,6 +80,15 @@ bun install
 bun run start   # or `bun run dev` for watch mode
 ```
 
+### Development
+
+```bash
+bun run typecheck   # tsc --noEmit
+bun test            # unit tests in tests/
+```
+
+CI (`.github/workflows/ci.yml`) runs both plus a Docker build on every push to `main` and on pull requests. Dependabot opens weekly update PRs for packages, the base image, and GitHub Actions.
+
 ### Troubleshooting
 
 - **`apt-get update` fails during `docker compose build` with `Not live until ...`**: the system clock is behind. Sync it (on Windows: Settings → Time & language → Date & time → Sync now), then restart Docker (`wsl --shutdown` on Windows) and rebuild.

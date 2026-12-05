@@ -29,10 +29,12 @@ export async function replyWithError(
   const content = `❌ Error: ${errorMessage(error)}`;
 
   try {
-    if (interaction.replied) {
-      await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
-    } else if (interaction.deferred) {
-      await interaction.editReply({ content, components: [] });
+    if (interaction.deferred || interaction.replied) {
+      // Replace the in-progress response (e.g. "Taking X for a walk…"); if it
+      // can't be edited (deleted, or a modal was shown), post a new message.
+      await interaction
+        .editReply({ content, components: [] })
+        .catch(() => interaction.followUp({ content, flags: MessageFlags.Ephemeral }));
     } else {
       await interaction.reply({ content, flags: MessageFlags.Ephemeral });
     }

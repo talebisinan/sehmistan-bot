@@ -1,8 +1,7 @@
 import { MessageFlags, SlashCommandBuilder } from "discord.js";
 import type { CommandContext, SlashCommand } from "../core/SlashCommand";
 import type { VoiceGuard } from "../services/VoiceGuard";
-import { formatDuration } from "../services/MusicService";
-import { parseSeekPosition } from "../shared/format";
+import { formatDuration, parseSeekPosition } from "../shared/format";
 
 /** `/seek <position>` — seek to a position in the current song. */
 export class SeekCommand implements SlashCommand {
