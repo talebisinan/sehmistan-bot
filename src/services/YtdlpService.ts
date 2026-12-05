@@ -24,6 +24,7 @@ type YtdlpResponse = YtdlpEntry & {
 };
 
 const YTDLP_METADATA_TIMEOUT_MS = 45_000;
+const YTDLP_UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Single integration point for YouTube metadata/search/playlist/radio and stream
@@ -32,6 +33,43 @@ const YTDLP_METADATA_TIMEOUT_MS = 45_000;
  */
 export class YtdlpService {
   private hasLoggedAuthConfig = false;
+  private updateTimer: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * When YTDLP_AUTO_UPDATE=true (set in the Docker image), runs `yt-dlp -U` now
+   * and every 24h. Failures are logged and never fatal: an install from a
+   * package manager simply refuses to self-update.
+   */
+  startAutoUpdate(): void {
+    if (process.env.YTDLP_AUTO_UPDATE?.trim().toLowerCase() !== "true") return;
+    void this.selfUpdate();
+    this.updateTimer = setInterval(() => void this.selfUpdate(), YTDLP_UPDATE_INTERVAL_MS);
+    this.updateTimer.unref();
+  }
+
+  stopAutoUpdate(): void {
+    if (this.updateTimer) clearInterval(this.updateTimer);
+    this.updateTimer = null;
+  }
+
+  private selfUpdate(): Promise<void> {
+    return new Promise((resolve) => {
+      const proc = spawn("yt-dlp", ["-U"], { stdio: ["ignore", "pipe", "pipe"] });
+      let output = "";
+      proc.stdout?.on("data", (chunk) => (output += chunk.toString()));
+      proc.stderr?.on("data", (chunk) => (output += chunk.toString()));
+      proc.on("error", (error) => {
+        console.warn("⚠️ yt-dlp self-update could not start:", error.message);
+        resolve();
+      });
+      proc.on("close", (code) => {
+        const summary = output.trim().split("\n").pop() ?? "";
+        if (code === 0) console.log(`🔄 yt-dlp update check: ${summary}`);
+        else console.warn(`⚠️ yt-dlp self-update failed (${code}): ${summary}`);
+        resolve();
+      });
+    });
+  }
 
   async resolveTrack(searchOrUrl: string): Promise<YtdlpTrack> {
     if (this.isYouTubeUrl(searchOrUrl)) {
@@ -139,12 +177,15 @@ export class YtdlpService {
   }
 
   private addSharedArgs(args: string[]): void {
-    const youtubePlayerClient =
-      process.env.YTDLP_YOUTUBE_PLAYER_CLIENT?.trim() || "android,tv_embedded";
-    args.push(
-      "--extractor-args",
-      `youtube:player_client=${youtubePlayerClient}`,
-    );
+    // Only override yt-dlp's player clients when asked: its built-in defaults are
+    // kept current with YouTube, a hardcoded list here goes stale.
+    const youtubePlayerClient = process.env.YTDLP_YOUTUBE_PLAYER_CLIENT?.trim();
+    if (youtubePlayerClient) {
+      args.push(
+        "--extractor-args",
+        `youtube:player_client=${youtubePlayerClient}`,
+      );
+    }
 
     const jsRuntimes = process.env.YTDLP_JS_RUNTIMES?.trim();
     if (jsRuntimes) args.push("--js-runtimes", jsRuntimes);

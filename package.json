@@ -1,25 +1,22 @@
 {
   "name": "sehmistan-bot",
-  "module": "index.ts",
   "type": "module",
   "scripts": {
     "start": "bun run src/index.ts",
-    "dev": "bun --watch src/index.ts"
+    "dev": "bun --watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "private": true,
   "devDependencies": {
-    "@types/bun": "latest",
-    "@types/node": "^24.12.2"
-  },
-  "peerDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "^24.12.2",
     "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@discordjs/opus": "^0.10.0",
+    "@discordjs/opus": "^0.11.0",
     "@discordjs/voice": "^0.19.2",
-    "@snazzah/davey": "^0.1.11",
-    "discord.js": "^14.26.3",
-    "opusscript": "^0.1.1",
-    "sodium-native": "^5.1.0"
+    "discord.js": "^14.28.1",
+    "sodium-native": "^5.2.2"
   }
 }

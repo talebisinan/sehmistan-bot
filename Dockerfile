@@ -13,20 +13,32 @@ RUN bun install --frozen-lockfile --production
 FROM oven/bun:1-debian
 WORKDIR /app
 
-# ffmpeg + opus for audio; yt-dlp from the official release (distro packages lag behind YouTube changes)
+# ffmpeg + opus for audio
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg libopus0 ca-certificates curl \
-    && curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp \
-    && chmod a+rx /usr/local/bin/yt-dlp \
-    && apt-get purge -y curl && apt-get autoremove -y \
+    && apt-get install -y --no-install-recommends ffmpeg libopus0 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# yt-dlp from the official release (distro packages lag behind YouTube changes),
+# checksum-verified. It lives in a directory the bun user owns so the bot can
+# self-update it (`yt-dlp -U`) at startup and daily: YouTube changes break old
+# yt-dlp builds within weeks.
+ADD https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux /opt/yt-dlp/yt-dlp_linux
+ADD https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS /opt/yt-dlp/SHA2-256SUMS
+RUN cd /opt/yt-dlp \
+    && grep ' yt-dlp_linux$' SHA2-256SUMS | sha256sum -c - \
+    && rm SHA2-256SUMS \
+    && mv yt-dlp_linux yt-dlp \
+    && chmod a+rx yt-dlp \
+    && chown -R bun:bun /opt/yt-dlp
+ENV PATH="/opt/yt-dlp:${PATH}"
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src ./src
 
 ENV NODE_ENV=production \
-    YTDLP_JS_RUNTIMES=bun
+    YTDLP_JS_RUNTIMES=bun \
+    YTDLP_AUTO_UPDATE=true
 
 USER bun
 CMD ["bun", "run", "src/index.ts"]

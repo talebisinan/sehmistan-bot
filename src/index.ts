@@ -47,6 +47,7 @@ process.on("warning", (warning) => {
 // Dependencies flow inward via constructors.
 
 const ytdlpService = new YtdlpService();
+ytdlpService.startAutoUpdate();
 const playableResolver = new PlayableTrackResolver([
   new YouTubeSourceStrategy(ytdlpService),
 ]);

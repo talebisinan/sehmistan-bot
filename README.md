@@ -36,7 +36,8 @@ cp .env.example .env
 | `YTDLP_COOKIES_FILE` | no | Netscape-format cookies file for age/sign-in-restricted videos |
 | `YTDLP_COOKIES_BROWSER` | no | Browser to read cookies from (e.g. `firefox`); ignored when `YTDLP_COOKIES_FILE` is set; local runs only |
 | `YTDLP_JS_RUNTIMES` | no | JS runtime(s) passed to yt-dlp's `--js-runtimes` (the Docker image sets `bun`) |
-| `YTDLP_YOUTUBE_PLAYER_CLIENT` | no | YouTube player client(s) for yt-dlp; defaults to `android,tv_embedded` |
+| `YTDLP_YOUTUBE_PLAYER_CLIENT` | no | Override the YouTube player client(s) yt-dlp uses; by default yt-dlp picks |
+| `YTDLP_AUTO_UPDATE` | no | `true` runs `yt-dlp -U` at startup and every 24h (on by default in the Docker image) |
 
 `.env` is git-ignored and excluded from the Docker image.
 
@@ -55,7 +56,7 @@ The container reads `.env` from the project root and restarts automatically unle
 
 To use YouTube cookies, place `youtube-cookies.txt` in the project root (it is git-ignored), uncomment the `volumes` block in `docker-compose.yml`, and set `YTDLP_COOKIES_FILE=/cookies/youtube-cookies.txt`. `YTDLP_COOKIES_BROWSER` does not work inside the container.
 
-When YouTube playback breaks, rebuild with `docker compose build --no-cache` to pick up the latest yt-dlp.
+The container updates yt-dlp itself at startup and every 24 hours, so YouTube breakages usually fix themselves; `docker compose restart` forces an update check.
 
 ### 3b. Run locally
 
