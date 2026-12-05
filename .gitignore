@@ -35,3 +35,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # YouTube cookies (account session data)
 youtube-cookies.txt
+
+# Local compose overrides (personal paths, e.g. the Firefox cookie mount)
+docker-compose.override.yml

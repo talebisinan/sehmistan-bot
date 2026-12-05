@@ -43,6 +43,20 @@ describe("trackFromEntry", () => {
     expect(track?.channelName).toBe("Up");
   });
 
+  test("skips channels and playlists (artist searches put the channel first)", () => {
+    expect(
+      trackFromEntry({
+        ie_key: "YoutubeTab",
+        id: "UC5Qi_WGoOM3mS_Myh0AaDAg",
+        url: "https://www.youtube.com/channel/UC5Qi_WGoOM3mS_Myh0AaDAg",
+        title: "Claudia Valentina",
+      }),
+    ).toBeNull();
+    expect(trackFromEntry({ ie_key: "Youtube", id: "XUd0xmK7fvY" })?.url).toBe(
+      "https://www.youtube.com/watch?v=XUd0xmK7fvY",
+    );
+  });
+
   test("returns null without any id or url", () => {
     expect(trackFromEntry({ title: "orphan" })).toBeNull();
   });

@@ -66,6 +66,7 @@ process.on("uncaughtException", (error) => {
 
 const ytdlpService = new YtdlpService();
 ytdlpService.startAutoUpdate();
+ytdlpService.checkCookieSetup();
 const playableResolver = new PlayableTrackResolver([
   new YouTubeSourceStrategy(ytdlpService),
 ]);

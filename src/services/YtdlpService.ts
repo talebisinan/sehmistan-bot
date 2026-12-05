@@ -1,4 +1,5 @@
 import { spawn } from "child_process";
+import { existsSync } from "fs";
 import { isYouTubeUrl } from "../shared/youtube";
 
 export interface YtdlpTrack {
@@ -17,6 +18,8 @@ export type YtdlpEntry = {
   duration?: unknown;
   channel?: unknown;
   uploader?: unknown;
+  /** Extractor that would handle the entry: "Youtube" for videos, "YoutubeTab" for channels/playlists. */
+  ie_key?: unknown;
 };
 
 export type YtdlpResponse = YtdlpEntry & {
@@ -70,8 +73,16 @@ export class YtdlpService {
       }
     }
 
-    const [track] = await this.searchTracks(searchOrUrl, 1);
-    if (!track) throw new Error(`No YouTube results for "${searchOrUrl}"`);
+    // Ask for a few: channel/playlist results (e.g. the artist's channel on top
+    // of an artist search) are filtered out, and the first video wins.
+    const [track] = await this.searchTracks(searchOrUrl, 5);
+    if (!track) {
+      throw new Error(
+        this.hasCookies()
+          ? `No YouTube results for "${searchOrUrl}"`
+          : `No YouTube results for "${searchOrUrl}". YouTube hides age-restricted results from signed-out searches; set up YouTube cookies (see README) to find them.`,
+      );
+    }
     return track;
   }
 
@@ -168,6 +179,39 @@ export class YtdlpService {
     }
 
     return args;
+  }
+
+  private hasCookies(): boolean {
+    return !!(process.env.YTDLP_COOKIES_FILE?.trim() || process.env.YTDLP_COOKIES_BROWSER?.trim());
+  }
+
+  /**
+   * Logs the cookie setup once at startup, and warns when a configured cookie
+   * path doesn't exist (e.g. the Docker volume for it isn't mounted).
+   */
+  checkCookieSetup(): void {
+    const cookiesFile = process.env.YTDLP_COOKIES_FILE?.trim();
+    const cookiesBrowser = process.env.YTDLP_COOKIES_BROWSER?.trim();
+
+    if (cookiesFile) {
+      if (!existsSync(cookiesFile)) {
+        console.warn(`⚠️ YTDLP_COOKIES_FILE does not exist: ${cookiesFile}`);
+      }
+      return;
+    }
+
+    if (cookiesBrowser) {
+      // BROWSER[+KEYRING][:PROFILE][::CONTAINER] — PROFILE may be a path.
+      const profile = cookiesBrowser.split("::")[0]?.split(":")[1];
+      if (profile?.startsWith("/") && !existsSync(profile)) {
+        console.warn(`⚠️ Browser profile for YTDLP_COOKIES_BROWSER does not exist: ${profile}`);
+      }
+      return;
+    }
+
+    console.log(
+      "ℹ️ No YouTube cookies configured: age-restricted videos and search results won't be available (see README)",
+    );
   }
 
   private logAuthConfigOnce(message: string): void {
@@ -271,6 +315,10 @@ export function tracksFromResponse(response: YtdlpResponse): YtdlpTrack[] {
 
 export function trackFromEntry(entry: YtdlpEntry): YtdlpTrack | null {
   const str = (value: unknown) => (typeof value === "string" ? value : undefined);
+
+  // Channels and playlists show up in search results but aren't playable tracks.
+  const ieKey = str(entry.ie_key);
+  if (ieKey && ieKey !== "Youtube") return null;
 
   const url = normalizeVideoUrl(
     str(entry.webpage_url) ?? str(entry.original_url) ?? str(entry.url),

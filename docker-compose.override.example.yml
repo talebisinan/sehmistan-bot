@@ -1,0 +1,23 @@
+# YouTube cookies straight from your Firefox profile, so they never expire:
+# Firefox keeps them fresh and the bot always reads the current ones.
+#
+#   cp docker-compose.override.example.yml docker-compose.override.yml
+#
+# then set your profile path below. docker-compose.override.yml is git-ignored
+# and merged automatically by `docker compose up`.
+#
+# Find the profile: ls ~/.mozilla/firefox ~/.config/mozilla/firefox
+# (use the folder that contains cookies.sqlite, usually *.default-release).
+#
+# Only the cookie database is mounted, read-only. Use a profile signed in to a
+# YouTube account that's age-verified, ideally not your main Google account:
+# YouTube may flag accounts used by bots.
+#
+# Chrome/Chromium/Brave won't work here: on Linux they encrypt cookies with the
+# desktop keyring, which the container can't reach. Use YTDLP_COOKIES_FILE instead.
+services:
+  bot:
+    environment:
+      YTDLP_COOKIES_BROWSER: firefox:/cookies/firefox
+    volumes:
+      - ${HOME}/.mozilla/firefox/CHANGE-ME.default-release/cookies.sqlite:/cookies/firefox/cookies.sqlite:ro

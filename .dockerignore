@@ -9,3 +9,4 @@ node_modules
 youtube-cookies.txt
 tests
 .github
+docker-compose.override.yml

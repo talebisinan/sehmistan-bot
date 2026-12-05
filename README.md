@@ -34,7 +34,7 @@ cp .env.example .env
 | `CLIENT_ID` | yes | Application ID |
 | `GUILD_IDS` | yes | Comma-separated server IDs to register slash commands in (`GUILD_ID` also works for a single server) |
 | `YTDLP_COOKIES_FILE` | no | Netscape-format cookies file for age/sign-in-restricted videos |
-| `YTDLP_COOKIES_BROWSER` | no | Browser to read cookies from (e.g. `firefox`); ignored when `YTDLP_COOKIES_FILE` is set; local runs only |
+| `YTDLP_COOKIES_BROWSER` | no | Browser to read cookies from, optionally with a profile path (e.g. `firefox` or `firefox:/cookies/firefox`); ignored when `YTDLP_COOKIES_FILE` is set. In Docker, see [YouTube cookies](#youtube-cookies) |
 | `YTDLP_JS_RUNTIMES` | no | JS runtime(s) passed to yt-dlp's `--js-runtimes` (the Docker image sets `bun`) |
 | `YTDLP_YOUTUBE_PLAYER_CLIENT` | no | Override the YouTube player client(s) yt-dlp uses; by default yt-dlp picks |
 | `YTDLP_AUTO_UPDATE` | no | `true` runs `yt-dlp -U` at startup and every 24h (on by default in the Docker image) |
@@ -54,7 +54,14 @@ docker compose down            # stop
 
 The container reads `.env` from the project root and restarts automatically unless stopped. On startup the logs should show `Logged in as ...` and one `Slash commands registered` line per guild.
 
-To use YouTube cookies, place `youtube-cookies.txt` in the project root (it is git-ignored), uncomment the `volumes` block in `docker-compose.yml`, and set `YTDLP_COOKIES_FILE=/cookies/youtube-cookies.txt`. `YTDLP_COOKIES_BROWSER` does not work inside the container.
+#### YouTube cookies
+
+Without cookies, YouTube hides age-restricted videos **and search results** (searches come back empty), and streams take longer to start. Two ways to add them:
+
+- **From Firefox (recommended, nothing to renew):** `cp docker-compose.override.example.yml docker-compose.override.yml`, put your Firefox profile path in it, and run `docker compose up -d`. The container reads Firefox's cookie database read-only, so the cookies stay as fresh as your browser session. Chrome-based browsers don't work this way: on Linux they encrypt cookies with the desktop keyring, which the container can't reach.
+- **From a cookies file:** export a Netscape-format `youtube-cookies.txt` into the project root (git-ignored), uncomment the `volumes` block in `docker-compose.yml`, and set `YTDLP_COOKIES_FILE=/cookies/youtube-cookies.txt`. Exported cookies expire, so you'll have to re-export them now and then.
+
+Use an age-verified YouTube account, ideally not your main Google account: YouTube may flag accounts used by bots. On startup the logs say whether cookies are configured.
 
 The container updates yt-dlp itself at startup and every 24 hours, so YouTube breakages usually fix themselves; `docker compose restart` forces an update check.
 

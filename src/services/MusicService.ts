@@ -58,7 +58,8 @@ type PrefetchEntry = {
 
 /** 2 seconds of raw PCM @ 48 kHz, stereo, 16-bit = 192 000 * 2 bytes */
 const INITIAL_BUFFER_BYTES = 192_000 * 2;
-const PREFILL_TIMEOUT_MS = 8_000;
+// Signed-out YouTube streams can take ~9s to start (cookies: ~3s).
+const PREFILL_TIMEOUT_MS = 15_000;
 const MAX_PLAY_ATTEMPTS = 2;
 const MAX_REJOIN_ATTEMPTS = 5;
 /**
@@ -678,7 +679,7 @@ export class MusicService {
 
         if (!hasInitialAudio) {
           throw new Error(
-            "yt-dlp/ffmpeg produced no audio. If this is an age-restricted video, check YTDLP_COOKIES_BROWSER and restart the bot.",
+            "yt-dlp/ffmpeg produced no audio. If this is an age-restricted video, set up YouTube cookies (see README).",
           );
         }
 
