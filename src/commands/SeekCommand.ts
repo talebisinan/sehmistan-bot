@@ -32,6 +32,15 @@ export class SeekCommand implements SlashCommand {
       return;
     }
 
+    const durationSec = music.getCurrentSong()?.durationSec ?? 0;
+    if (durationSec > 0 && seconds >= durationSec) {
+      await interaction.reply({
+        content: `❌ This song is only **${formatDuration(durationSec)}** long.`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
     if (!music.seek(seconds)) {
       await interaction.reply({
         content: "❌ Nothing is playing right now!",

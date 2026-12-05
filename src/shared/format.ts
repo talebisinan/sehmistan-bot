@@ -5,14 +5,17 @@ import type { PermissionResolvable, PermissionsBitField } from "discord.js";
  * Returns -1 for unparseable input.
  */
 export function parseSeekPosition(input: string): number {
-  if (input.includes(":")) {
-    const parts = input.split(":").map(Number);
-    if (parts.length === 3)
-      return (parts[0] ?? 0) * 3600 + (parts[1] ?? 0) * 60 + (parts[2] ?? 0);
-    if (parts.length === 2) return (parts[0] ?? 0) * 60 + (parts[1] ?? 0);
-  }
-  const n = parseInt(input, 10);
-  return isNaN(n) ? -1 : n;
+  const trimmed = input.trim();
+
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+
+  // h:mm:ss or m:ss — minutes/seconds after the first part must be 0–59.
+  const match = /^(\d+):(\d{1,2})(?::(\d{1,2}))?$/.exec(trimmed);
+  if (!match) return -1;
+
+  const parts = match.slice(1).filter((part) => part !== undefined).map(Number);
+  if (parts.slice(1).some((part) => part > 59)) return -1;
+  return parts.reduce((total, part) => total * 60 + part, 0);
 }
 
 /** Renders a bulleted list capped at `maxItems`, truncated to Discord's field limit. */

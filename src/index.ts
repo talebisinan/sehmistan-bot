@@ -12,6 +12,8 @@ import { YtdlpService } from "./services/YtdlpService";
 import { VoiceGuard } from "./services/VoiceGuard";
 import { WalkService } from "./services/WalkService";
 import { DisconnectService } from "./services/DisconnectService";
+import { AutoLeaveService } from "./services/AutoLeaveService";
+import { cleanupStaleTempFiles } from "./services/MusicService";
 
 // Commands
 import { PlayCommand } from "./commands/PlayCommand";
@@ -40,6 +42,15 @@ import { TakeWalkModalHandler } from "./interactions/TakeWalkModalHandler";
 process.on("warning", (warning) => {
   if (warning.name === "TimeoutNegativeWarning") return;
   console.warn(warning);
+});
+
+// Last-resort safety net: log instead of crashing, so one bad interaction
+// can't take down playback in every guild.
+process.on("unhandledRejection", (reason) => {
+  console.error("❌ Unhandled promise rejection:", reason);
+});
+process.on("uncaughtException", (error) => {
+  console.error("❌ Uncaught exception:", error);
 });
 
 // ── Composition root ────────────────────────────────────────────────────────
@@ -86,5 +97,24 @@ const interactionRouter = new InteractionRouter({
   modal: [new TakeWalkModalHandler(musicRegistry, walkService)],
 });
 
-const bot = new Bot(config, commandRegistry, interactionRouter);
+const autoLeave = new AutoLeaveService(musicRegistry);
+const bot = new Bot(config, commandRegistry, interactionRouter, autoLeave);
+
+let shuttingDown = false;
+async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`🛑 ${signal} received — shutting down`);
+
+  // Kills yt-dlp/ffmpeg, deletes prefetch files, and leaves voice everywhere.
+  autoLeave.clear();
+  musicRegistry.disconnectAll();
+  ytdlpService.stopAutoUpdate();
+  await bot.stop().catch((error) => console.error("❌ Error during shutdown:", error));
+  process.exit(0);
+}
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+
+await cleanupStaleTempFiles();
 await bot.start();

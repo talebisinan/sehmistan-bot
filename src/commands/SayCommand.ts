@@ -74,7 +74,8 @@ export class SayCommand implements SlashCommand {
 
     for (let i = 0; i < times; i++) {
       if (i > 0) await sleep(SEND_DELAY_MS);
-      await channel.send({ content: text });
+      // Never ping: otherwise anyone could make the bot mass-mention @everyone.
+      await channel.send({ content: text, allowedMentions: { parse: [] } });
     }
 
     await interaction.followUp({

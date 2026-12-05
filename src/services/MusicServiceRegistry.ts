@@ -23,4 +23,9 @@ export class MusicServiceRegistry {
     }
     return service;
   }
+
+  /** Stops playback and leaves voice in every guild (used on shutdown). */
+  disconnectAll(): void {
+    for (const service of this.services.values()) service.disconnect();
+  }
 }

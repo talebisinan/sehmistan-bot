@@ -5,7 +5,10 @@ import {
   REST,
   Routes,
 } from "discord.js";
-import type { config as Config } from "../config";
+import type { Interaction } from "discord.js";
+import type { Config } from "../config";
+import type { AutoLeaveService } from "../services/AutoLeaveService";
+import { replyWithError } from "../shared/replies";
 import type { CommandRegistry } from "./CommandRegistry";
 import type { InteractionRouter } from "./InteractionRouter";
 
@@ -17,9 +20,10 @@ export class Bot {
   private readonly client: Client;
 
   constructor(
-    private readonly config: typeof Config,
+    private readonly config: Config,
     private readonly commands: CommandRegistry,
     private readonly router: InteractionRouter,
+    private readonly autoLeave: AutoLeaveService,
   ) {
     this.client = new Client({
       intents: [
@@ -38,6 +42,11 @@ export class Bot {
     await this.client.login(this.config.token);
   }
 
+  /** Closes the gateway connection. */
+  async stop(): Promise<void> {
+    await this.client.destroy();
+  }
+
   private registerEventHandlers(): void {
     this.client.once("clientReady", () => {
       console.log(`✅ Logged in as ${this.client.user?.tag}`);
@@ -52,7 +61,20 @@ export class Bot {
       }
     });
 
-    this.client.on("interactionCreate", async (interaction) => {
+    // Without an "error" listener an emitted client error would be thrown.
+    this.client.on("error", (error) => console.error("❌ Discord client error:", error));
+    this.client.on("warn", (message) => console.warn("⚠️ Discord client warning:", message));
+
+    this.client.on("interactionCreate", (interaction) => this.handleInteraction(interaction));
+
+    this.client.on("voiceStateUpdate", (oldState, newState) =>
+      this.autoLeave.handleVoiceStateUpdate(oldState, newState),
+    );
+  }
+
+  /** Routes one interaction; any error is reported to the user, never thrown. */
+  private async handleInteraction(interaction: Interaction): Promise<void> {
+    try {
       if (interaction.isChatInputCommand()) {
         await this.commands.dispatch(interaction);
       } else if (interaction.isStringSelectMenu()) {
@@ -62,34 +84,39 @@ export class Bot {
       } else if (interaction.isModalSubmit()) {
         await this.router.routeModal(interaction);
       }
-    });
+    } catch (error) {
+      if (
+        interaction.isChatInputCommand() ||
+        interaction.isMessageComponent() ||
+        interaction.isModalSubmit()
+      ) {
+        const label = interaction.isChatInputCommand()
+          ? `/${interaction.commandName}`
+          : interaction.customId;
+        await replyWithError(interaction, error, `Interaction error (${label})`);
+      } else {
+        console.error("Interaction error:", error);
+      }
+    }
   }
 
   private async registerCommands(): Promise<void> {
     const rest = new REST().setToken(this.config.token);
+    const body = this.commands.toJSON();
 
-    try {
-      console.log("🔄 Registering slash commands...");
+    console.log("🔄 Registering slash commands...");
 
-      if (this.config.guildIds.length === 0) {
-        throw new Error(
-          "Set GUILD_IDS in your .env, e.g. GUILD_IDS=server_id_1,server_id_2",
-        );
-      }
-
-      const body = this.commands.toJSON();
-
-      for (const guildId of this.config.guildIds) {
+    for (const guildId of this.config.guildIds) {
+      try {
         await rest.put(
           Routes.applicationGuildCommands(this.config.clientId, guildId),
           { body },
         );
         console.log(`✅ Slash commands registered for guild ${guildId}`);
+      } catch (error) {
+        // One bad guild ID (or the bot not being in that guild) shouldn't block the rest.
+        console.error(`❌ Failed to register commands for guild ${guildId}:`, error);
       }
-
-      console.log("✅ Slash command registration complete!");
-    } catch (error) {
-      console.error("❌ Failed to register commands:", error);
     }
   }
 }

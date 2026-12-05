@@ -8,8 +8,11 @@ import {
   NoSubscriberBehavior,
   StreamType,
   VoiceConnectionStatus,
+  VoiceConnectionDisconnectReason,
   entersState,
 } from "@discordjs/voice";
+import { readdir } from "fs/promises";
+import { sleep } from "../shared/format";
 import type { VoiceBasedChannel } from "discord.js";
 import { spawn, ChildProcess } from "child_process";
 import {
@@ -53,6 +56,30 @@ type PrefetchEntry = {
 const INITIAL_BUFFER_BYTES = 192_000 * 2;
 const PREFILL_TIMEOUT_MS = 8_000;
 const MAX_PLAY_ATTEMPTS = 2;
+const MAX_REJOIN_ATTEMPTS = 5;
+/**
+ * Prefetched audio is stored as raw PCM (~11.5 MB per minute), so only short
+ * tracks are prefetched. Tracks with unknown duration (often live streams,
+ * which never end) are never prefetched.
+ */
+const MAX_PREFETCH_DURATION_SEC = 15 * 60;
+const TEMP_FILE_PREFIX = "sehmistan-";
+
+/**
+ * Deletes prefetch files left in the temp dir by a previous run that didn't
+ * shut down cleanly. Call once at startup, before any playback starts.
+ */
+export async function cleanupStaleTempFiles(): Promise<void> {
+  try {
+    const stale = (await readdir(tmpdir())).filter(
+      (name) => name.startsWith(TEMP_FILE_PREFIX) && name.endsWith(".pcm"),
+    );
+    for (const name of stale) unlink(join(tmpdir(), name), () => {});
+    if (stale.length > 0) console.log(`🧹 Removed ${stale.length} stale prefetch file(s)`);
+  } catch (error) {
+    console.warn("⚠️ Could not clean up stale prefetch files:", error);
+  }
+}
 
 type ResolvedTrack = PlayableTrack & {
   duration?: string;
@@ -127,8 +154,12 @@ export class MusicService {
   /** Set by jumpTo() when a song is being buffered — tells playNext to abort the current load. */
   private abortLoad = false;
   private currentSong: QueueItem | null = null;
-  /** Stored so the reconnect handler can rejoin the same channel. */
-  private voiceChannel: VoiceBasedChannel | null = null;
+  /**
+   * Bumped by disconnect(). Async work (a load waiting on its buffer, a
+   * scheduled retry) captures it and drops its result if it changed, so stale
+   * work can never touch a newer session's queue or player.
+   */
+  private session = 0;
   private idleTimer: NodeJS.Timeout | null = null;
   private pendingSeek: number | null = null;
   private ytdlpProcess: ChildProcess | null = null;
@@ -295,8 +326,6 @@ export class MusicService {
   }
 
   private async initConnection(channel: VoiceBasedChannel): Promise<void> {
-    this.voiceChannel = channel;
-
     console.log(
       `🔊 Joining voice channel: ${channel.name} (${channel.id}) in ${channel.guild.name} (${channel.guild.id})`,
     );
@@ -336,36 +365,45 @@ export class MusicService {
     this.connection.subscribe(this.player);
   }
 
+  /**
+   * Reconnect handling per the @discordjs/voice guide: close code 4014 means we
+   * were kicked or moved. If moved, the library reconnects on its own within a
+   * few seconds (and we follow); if kicked, we stop instead of forcing our way
+   * back in. Other drops get a few spaced-out rejoin attempts.
+   */
   private setupConnectionListeners(conn: VoiceConnection): void {
-    conn.on(VoiceConnectionStatus.Disconnected, async () => {
-      if (this.isReconnecting) return;
+    conn.on(VoiceConnectionStatus.Disconnected, async (_oldState, newState) => {
+      if (this.connection !== conn || this.isReconnecting) return;
       this.isReconnecting = true;
 
       try {
-        await Promise.race([
-          entersState(conn, VoiceConnectionStatus.Signalling, 5_000),
-          entersState(conn, VoiceConnectionStatus.Connecting, 5_000),
-        ]);
-        console.log("🔄 Voice reconnecting automatically…");
-        this.isReconnecting = false;
-      } catch {
-        console.warn("⚠️  Voice connection lost — attempting to rejoin…");
-        conn.destroy();
-        if (this.connection === conn) this.connection = null;
-
-        const ch = this.voiceChannel;
-        if (ch) {
+        if (
+          newState.reason === VoiceConnectionDisconnectReason.WebSocketClose &&
+          newState.closeCode === 4014
+        ) {
           try {
-            await this.initConnection(ch);
-            console.log("✅ Rejoined voice channel");
-          } catch (err) {
-            console.error("❌ Could not rejoin voice channel:", err);
-            this.isPlaying = false;
-            this.currentSong = null;
+            await entersState(conn, VoiceConnectionStatus.Connecting, 5_000);
+            console.log("🔀 Moved to another voice channel — following");
+          } catch {
+            console.log("👋 Removed from the voice channel — stopping playback");
+            if (this.connection === conn) this.disconnect();
+          }
+        } else if (conn.rejoinAttempts < MAX_REJOIN_ATTEMPTS) {
+          await sleep((conn.rejoinAttempts + 1) * 5_000);
+          if (
+            this.connection === conn &&
+            conn.state.status === VoiceConnectionStatus.Disconnected
+          ) {
+            console.warn(
+              `⚠️  Voice connection lost — rejoining (attempt ${conn.rejoinAttempts + 1}/${MAX_REJOIN_ATTEMPTS})`,
+            );
+            conn.rejoin();
           }
         } else {
-          this.isPlaying = false;
+          console.error("❌ Could not rejoin voice — giving up");
+          if (this.connection === conn) this.disconnect();
         }
+      } finally {
         this.isReconnecting = false;
       }
     });
@@ -467,10 +505,12 @@ export class MusicService {
 
   private startPrefetch(item: QueueItem): void {
     if (this.prefetchCache.has(item.url)) return;
+    const durationSec = item.durationSec ?? 0;
+    if (durationSec <= 0 || durationSec > MAX_PREFETCH_DURATION_SEC) return;
 
     const tmpPath = join(
       tmpdir(),
-      `sehmistan-${Date.now()}-${Math.random().toString(36).slice(2)}.pcm`,
+      `${TEMP_FILE_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2)}.pcm`,
     );
     const ytdlp = spawn("yt-dlp", this.buildYtdlpArgs(item.url), {
       stdio: ["ignore", "pipe", "pipe"],
@@ -560,9 +600,18 @@ export class MusicService {
     ytdlp.stdout!.on("error", onStream("yt-dlp stdout"));
   }
 
+  /** Runs playNext after `delayMs`, unless the session ended in the meantime. */
+  private schedulePlayNext(delayMs: number): void {
+    const session = this.session;
+    setTimeout(() => {
+      if (session === this.session) void this.playNext();
+    }, delayMs);
+  }
+
   private async playNext(seekSeconds = 0): Promise<void> {
     if (this.isLoadingNext) return;
     this.isLoadingNext = true;
+    const session = this.session;
     this.cancelIdleTimer();
 
     if (this.queue.length === 0) {
@@ -646,6 +695,16 @@ export class MusicService {
         ffmpeg.stdout!.pipe(buffer);
 
         const hasInitialAudio = await waitForInitialBuffer(buffer);
+
+        // disconnect() ran while we were buffering: this load belongs to a dead
+        // session. Don't touch any state; a newer session may already be loading.
+        if (session !== this.session) {
+          buffer.destroy();
+          ytdlp.kill("SIGKILL");
+          ffmpeg.kill("SIGKILL");
+          return;
+        }
+
         if (!hasInitialAudio) {
           throw new Error(
             "yt-dlp/ffmpeg produced no audio. If this is an age-restricted video, check YTDLP_COOKIES_BROWSER and restart the bot.",
@@ -658,7 +717,7 @@ export class MusicService {
           this.abortLoad = false;
           this.killCurrentProcesses();
           this.isLoadingNext = false;
-          setTimeout(() => this.playNext(), 0);
+          this.schedulePlayNext(0);
           return;
         }
 
@@ -684,6 +743,7 @@ export class MusicService {
       }
     } catch (error) {
       console.error("❌ Playback error:", error);
+      if (session !== this.session) return;
       this.killCurrentProcesses();
       this.currentSong = null;
 
@@ -695,14 +755,14 @@ export class MusicService {
         this.playAttempts.set(item.url, attempts);
         this.queue.unshift(item);
         this.isLoadingNext = false;
-        setTimeout(() => this.playNext(), 2_000);
+        this.schedulePlayNext(2_000);
       } else {
         console.log(
           `⏭️  Giving up on "${item.title}" after ${attempts} attempt(s)`,
         );
         this.playAttempts.delete(item.url);
         this.isLoadingNext = false;
-        setTimeout(() => this.playNext(), 0);
+        this.schedulePlayNext(0);
       }
     }
   }
@@ -767,6 +827,7 @@ export class MusicService {
   }
 
   disconnect(): void {
+    this.session++;
     this.cancelIdleTimer();
     this.cancelAllPrefetches();
     this.killCurrentProcesses();
@@ -777,13 +838,20 @@ export class MusicService {
     this.abortLoad = false;
     this.currentSong = null;
     this.pendingSeek = null;
-    this.voiceChannel = null;
     this.playAttempts.clear();
     if (this.connection) {
-      this.connection.destroy();
+      if (this.connection.state.status !== VoiceConnectionStatus.Destroyed) {
+        this.connection.destroy();
+      }
       this.connection = null;
     }
-    this.player = null;
+    if (this.player) {
+      // Detach first: otherwise stopping fires Idle → playNext() on this
+      // abandoned player, which could start the next session's queue.
+      this.player.removeAllListeners();
+      this.player.stop(true);
+      this.player = null;
+    }
   }
 
   getQueueLength(): number {
