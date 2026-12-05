@@ -102,7 +102,12 @@ CI (`.github/workflows/ci.yml`) runs both plus a Docker build on every push to `
 | `/p <query>` | Play a YouTube search result, URL, or playlist URL |
 | `/pl <query>` | Search YouTube and choose from a dropdown |
 | `/radio [query]` | Queue related tracks from the current song or query |
-| `/q` | Show the queue |
+| `/q` | Show the queue, with a dropdown to jump to any song |
+| `/np` | Show the current song with a progress bar |
+| `/pause` / `/resume` | Pause or resume playback |
+| `/shuffle` | Shuffle the upcoming songs |
+| `/remove <position>` | Remove a song by its `/q` number |
+| `/loop <mode>` | Loop the current song, the whole queue, or turn looping off |
 | `/s` | Skip current song |
 | `/stop` | Stop playback and clear queue |
 | `/seek <position>` | Seek to `mm:ss` or seconds |

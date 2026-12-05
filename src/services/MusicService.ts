@@ -5,6 +5,7 @@ import {
   AudioPlayerStatus,
   VoiceConnection,
   AudioPlayer,
+  AudioResource,
   NoSubscriberBehavior,
   StreamType,
   VoiceConnectionStatus,
@@ -34,6 +35,8 @@ export interface QueueItem {
   duration?: string;
   durationSec?: number;
 }
+
+export type LoopMode = "off" | "track" | "queue";
 
 export interface SearchResult {
   url: string;
@@ -161,6 +164,13 @@ export class MusicService {
   private session = 0;
   private idleTimer: NodeJS.Timeout | null = null;
   private pendingSeek: number | null = null;
+  /** Set by skip()/jumpTo() so track-loop moves on instead of replaying. */
+  private skipRequested = false;
+  private loopMode: LoopMode = "off";
+  /** Resource of the current song, for its playback position. */
+  private currentResource: AudioResource | null = null;
+  /** Where in the song the current resource started (after a seek). */
+  private currentOffsetSec = 0;
   private ytdlpProcess: ChildProcess | null = null;
   private ffmpegProcess: ChildProcess | null = null;
   private currentFileStream: ReturnType<typeof createReadStream> | null = null;
@@ -398,8 +408,16 @@ export class MusicService {
 
     this.player.on(AudioPlayerStatus.Idle, () => {
       this.isPlaying = false;
+      const finished = this.currentSong;
+      const wasSeek = this.pendingSeek !== null;
+      const wasSkip = this.skipRequested;
       const seekSec = this.pendingSeek ?? 0;
       this.pendingSeek = null;
+      this.skipRequested = false;
+      this.currentResource = null;
+
+      // A seek already re-queued the song itself; stop() cleared currentSong.
+      if (finished && !wasSeek) this.requeueForLoop(finished, wasSkip);
       this.playNext(seekSec);
     });
 
@@ -598,6 +616,8 @@ export class MusicService {
           inputType: StreamType.Raw,
         });
         this.currentSong = item;
+        this.currentResource = resource;
+        this.currentOffsetSec = seekSeconds;
         this.playAttempts.delete(item.url);
         this.player!.play(resource);
         this.isPlaying = true;
@@ -676,6 +696,8 @@ export class MusicService {
           inputType: StreamType.Raw,
         });
         this.currentSong = item;
+        this.currentResource = resource;
+        this.currentOffsetSec = seekSeconds;
         this.playAttempts.delete(item.url);
         this.player!.play(resource);
         this.isPlaying = true;
@@ -684,14 +706,7 @@ export class MusicService {
       }
 
       console.log(`🔊 Player state: ${this.player!.state.status}`);
-
-      const nextUrls = this.queue.slice(0, 2).map((i) => i.url);
-      for (const url of this.prefetchCache.keys()) {
-        if (!nextUrls.includes(url)) this.cancelPrefetchFor(url);
-      }
-      for (const next of this.queue.slice(0, 2)) {
-        this.startPrefetch(next);
-      }
+      this.refreshPrefetch();
     } catch (error) {
       console.error("❌ Playback error:", error);
       if (session !== this.session) return;
@@ -718,11 +733,82 @@ export class MusicService {
     }
   }
 
+  /** Prefetches the next two queued songs and drops prefetches no longer needed. */
+  private refreshPrefetch(): void {
+    const next = this.queue.slice(0, 2);
+    const nextUrls = new Set(next.map((item) => item.url));
+    for (const url of [...this.prefetchCache.keys()]) {
+      if (!nextUrls.has(url)) this.cancelPrefetchFor(url);
+    }
+    for (const item of next) this.startPrefetch(item);
+  }
+
+  /**
+   * Puts a finished song back per the loop mode: `track` replays it (unless
+   * it was skipped, which moves on), `queue` sends it to the back.
+   */
+  private requeueForLoop(song: QueueItem, wasSkip: boolean): void {
+    if (this.loopMode === "track" && !wasSkip) this.queue.unshift(song);
+    else if (this.loopMode === "queue") this.queue.push(song);
+  }
+
   skip(): boolean {
     if (!this.isPlaying) return false;
+    this.skipRequested = true;
     this.player!.stop();
     return true;
   }
+
+  /** Pauses playback; false when nothing is playing or it's already paused. */
+  pause(): boolean {
+    if (!this.player || !this.isPlaying || this.isPaused()) return false;
+    return this.player.pause();
+  }
+
+  /** Resumes paused playback; false when not paused. */
+  resume(): boolean {
+    if (!this.player || !this.isPaused()) return false;
+    return this.player.unpause();
+  }
+
+  isPaused(): boolean {
+    return this.player?.state.status === AudioPlayerStatus.Paused;
+  }
+
+  /** Shuffles the upcoming queue (not the current song). Returns its length. */
+  shuffle(): number {
+    for (let i = this.queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [this.queue[i], this.queue[j]] = [this.queue[j]!, this.queue[i]!];
+    }
+    if (this.isPlaying) this.refreshPrefetch();
+    return this.queue.length;
+  }
+
+  /** Removes the song at 1-based queue `position`; null when out of range. */
+  remove(position: number): QueueItem | null {
+    if (!Number.isInteger(position) || position < 1 || position > this.queue.length) {
+      return null;
+    }
+    const [removed] = this.queue.splice(position - 1, 1);
+    if (this.isPlaying) this.refreshPrefetch();
+    return removed ?? null;
+  }
+
+  setLoopMode(mode: LoopMode): void {
+    this.loopMode = mode;
+  }
+
+  getLoopMode(): LoopMode {
+    return this.loopMode;
+  }
+
+  /** Seconds into the current song, or null when nothing is playing. */
+  getPositionSec(): number | null {
+    if (!this.currentSong || !this.currentResource) return null;
+    return this.currentOffsetSec + this.currentResource.playbackDuration / 1000;
+  }
+
   jumpTo(url: string): string | null {
     const idx = this.queue.findIndex((item) => item.url === url);
     if (idx === -1) return null;
@@ -735,6 +821,8 @@ export class MusicService {
       this.abortLoad = true;
     } else if (this.isPlaying) {
       // Normal case: a song is playing => stop it => Idle fires => playNext picks up target.
+      // Counts as a skip so track-loop doesn't put the current song back in front.
+      this.skipRequested = true;
       this.player?.stop();
     } else {
       // Nothing is playing or loading — kick off playback directly.
@@ -748,6 +836,8 @@ export class MusicService {
     this.queue = [];
     this.cancelAllPrefetches();
     this.abortLoad = false;
+    // Cleared first so the Idle handler has no finished song to loop back in.
+    this.currentSong = null;
     if (this.isPlaying) this.player?.stop();
     return hadAnything;
   }
@@ -785,7 +875,10 @@ export class MusicService {
     this.isReconnecting = false;
     this.abortLoad = false;
     this.currentSong = null;
+    this.currentResource = null;
     this.pendingSeek = null;
+    this.skipRequested = false;
+    this.loopMode = "off";
     this.playAttempts.clear();
     if (this.connection) {
       if (this.connection.state.status !== VoiceConnectionStatus.Destroyed) {

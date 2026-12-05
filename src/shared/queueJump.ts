@@ -11,23 +11,29 @@ export const QUEUE_JUMP_CUSTOM_ID = "queue-jump";
 
 /**
  * Builds the "jump to a song" dropdown row from up to 25 tracks, or `null` when
- * there is nothing to jump to. Shared so `/radio` and the jump handler stay in
- * sync when rebuilding the menu.
+ * there is nothing to jump to. Shared so `/radio`, `/q` and the jump handler
+ * stay in sync when rebuilding the menu.
  */
 export function buildQueueJumpRow(
   tracks: JumpableTrack[],
 ): ActionRowBuilder<StringSelectMenuBuilder> | null {
-  const snapshot = tracks.slice(0, 25);
-  if (snapshot.length === 0) return null;
+  // Option values must be unique, and the same song can be queued twice; keep
+  // its first occurrence (that's where jumpTo() lands) and its real position.
+  const seen = new Set<string>();
+  const options: Array<{ label: string; value: string; description?: string }> = [];
+  for (const [i, item] of tracks.entries()) {
+    if (options.length === 25) break;
+    if (seen.has(item.url)) continue;
+    seen.add(item.url);
 
-  const options = snapshot.map((item, i) => {
     const opt: { label: string; value: string; description?: string } = {
       label: `${i + 1}. ${item.title}`.slice(0, 100),
       value: item.url,
     };
     if (item.duration) opt.description = `⏱️ ${item.duration}`;
-    return opt;
-  });
+    options.push(opt);
+  }
+  if (options.length === 0) return null;
 
   const select = new StringSelectMenuBuilder()
     .setCustomId(QUEUE_JUMP_CUSTOM_ID)

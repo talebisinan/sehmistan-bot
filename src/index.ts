@@ -33,6 +33,12 @@ import { TakeWalkCommand } from "./commands/TakeWalkCommand";
 import { LotteryCommand } from "./commands/LotteryCommand";
 import { PermsCommand } from "./commands/PermsCommand";
 import { HelpCommand } from "./commands/HelpCommand";
+import { PauseCommand } from "./commands/PauseCommand";
+import { ResumeCommand } from "./commands/ResumeCommand";
+import { ShuffleCommand } from "./commands/ShuffleCommand";
+import { RemoveCommand } from "./commands/RemoveCommand";
+import { LoopCommand } from "./commands/LoopCommand";
+import { NowPlayingCommand } from "./commands/NowPlayingCommand";
 
 // Interaction handlers
 import { MusicSearchSelectHandler } from "./interactions/MusicSearchSelectHandler";
@@ -74,7 +80,13 @@ const commands: SlashCommand[] = [
   new SkipCommand(voiceGuard),
   new StopCommand(voiceGuard),
   new SeekCommand(voiceGuard),
+  new PauseCommand(voiceGuard),
+  new ResumeCommand(voiceGuard),
+  new ShuffleCommand(voiceGuard),
+  new RemoveCommand(voiceGuard),
+  new LoopCommand(voiceGuard),
   new QueueCommand(),
+  new NowPlayingCommand(),
   new RadioCommand(voiceGuard),
   new KufurCommand(),
   new CleanCommand(),
@@ -118,4 +130,11 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
 
 await cleanupStaleTempFiles();
-await bot.start();
+try {
+  await bot.start();
+} catch (error) {
+  // e.g. an invalid DISCORD_TOKEN: fail loudly with a non-zero exit instead of
+  // letting the unhandled-error safety net above swallow it.
+  console.error("❌ Failed to start the bot:", error);
+  process.exit(1);
+}

@@ -20,15 +20,19 @@ export class HelpCommand implements SlashCommand {
             "`/pl <query>` — Search YouTube and pick from 5 results",
             "`/radio [query]` — Start a YouTube radio mix (seeds from current song if no query given)",
             "`/s` — Skip the current song",
+            "`/pause` / `/resume` — Pause or resume the current song",
             "`/stop` — Stop playback and clear the entire queue",
             "`/seek <position>` — Seek within the current song (e.g. `1:30` or `90`)",
+            "`/loop <mode>` — Loop the current song, the whole queue, or turn it off",
           ].join("\n"),
         },
         {
           name: "📋 Queue",
           value: [
-            "`/q` — Show the current queue and now-playing song",
-            "> Use the dropdown on `/radio` to jump directly to any queued song",
+            "`/np` — Show the current song with a progress bar",
+            "`/q` — Show the queue, with a dropdown to jump to any song",
+            "`/shuffle` — Shuffle the upcoming songs",
+            "`/remove <position>` — Remove a song by its `/q` number",
           ].join("\n"),
         },
         {

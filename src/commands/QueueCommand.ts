@@ -1,6 +1,7 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from "discord.js";
 import type { CommandContext, SlashCommand } from "../core/SlashCommand";
 import { EMBED_COLOR } from "../shared/constants";
+import { buildQueueJumpRow } from "../shared/queueJump";
 
 /** `/q` — show the now-playing song and the upcoming queue. */
 export class QueueCommand implements SlashCommand {
@@ -50,6 +51,14 @@ export class QueueCommand implements SlashCommand {
       });
     }
 
-    await interaction.reply({ embeds: [embed] });
+    const loopMode = music.getLoopMode();
+    if (loopMode !== "off") {
+      embed.setFooter({
+        text: loopMode === "track" ? "🔂 Looping the current song" : "🔁 Looping the queue",
+      });
+    }
+
+    const row = buildQueueJumpRow(queue);
+    await interaction.reply({ embeds: [embed], components: row ? [row] : [] });
   }
 }

@@ -116,7 +116,7 @@ export class PermsCommand implements SlashCommand {
           name: "🎶 Music commands",
           value: voiceChannel
             ? [
-                "Commands: `/p`, `/pl`, `/radio`, `/s`, `/stop`, `/seek`",
+                "Commands: `/p`, `/pl`, `/radio`, `/s`, `/stop`, `/seek`, `/pause`, `/resume`, `/loop`, `/shuffle`, `/remove`",
                 permissionLine(voicePermissions, Flags.ViewChannel, "View Channel"),
                 permissionLine(voicePermissions, Flags.Connect, "Connect"),
                 permissionLine(voicePermissions, Flags.Speak, "Speak"),

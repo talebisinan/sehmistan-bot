@@ -12,6 +12,16 @@ export function formatDuration(seconds: number): string {
 }
 
 /**
+ * Text progress bar such as `▬▬▬🔘▬▬▬▬▬▬▬▬`. With an unknown duration (live
+ * streams) the knob sits at the start.
+ */
+export function progressBar(positionSec: number, durationSec: number, width = 12): string {
+  const ratio = durationSec > 0 ? Math.min(Math.max(positionSec / durationSec, 0), 1) : 0;
+  const knob = Math.min(Math.floor(ratio * width), width - 1);
+  return "▬".repeat(knob) + "🔘" + "▬".repeat(width - knob - 1);
+}
+
+/**
  * Parses a seek position given as `hh:mm:ss`, `mm:ss`, or a raw second count.
  * Returns -1 for unparseable input.
  */
