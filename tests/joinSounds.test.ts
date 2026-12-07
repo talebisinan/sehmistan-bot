@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { VoiceBasedChannel, VoiceState } from "discord.js";
+import { PermissionsBitField, type VoiceBasedChannel, type VoiceState } from "discord.js";
 import { mkdtemp, readFile, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -49,7 +49,9 @@ describe("JoinSoundStore", () => {
 });
 
 describe("JoinSoundService", () => {
-  function setup(options: { botChannel?: string | null; locked?: boolean } = {}) {
+  function setup(
+    options: { botChannel?: string | null; locked?: boolean; joinable?: boolean; full?: boolean } = {},
+  ) {
     const clips: Array<{ channel: string; leaveAfter?: boolean }> = [];
     const music = {
       isLocked: () => options.locked ?? false,
@@ -65,10 +67,29 @@ describe("JoinSoundService", () => {
       id: "vc1",
       guild: { id: "1", members: { me: {} } },
       members: { has: () => true },
-      permissionsFor: () => ({ has: () => true }),
+      joinable: options.joinable ?? true,
+      full: options.full ?? false,
+      // Speak yes, Move Members no: a full channel stays closed.
+      permissionsFor: () => ({ has: (flag: bigint) => flag !== PermissionsBitField.Flags.MoveMembers }),
     } as unknown as VoiceBasedChannel;
     return { clips, store, service, channel };
   }
+
+  test("won't try to join a channel it can't see or that is full", async () => {
+    for (const options of [{ joinable: false }, { full: true }]) {
+      const { clips, store, service, channel } = setup(options);
+      await store.set("1", "2", info, Buffer.from("pcm"));
+      expect(await service.play(channel, "2")).toBe("no-permission");
+      expect(clips).toEqual([]);
+    }
+  });
+
+  test("already in the channel: plays even if it's full now", async () => {
+    const { clips, store, service, channel } = setup({ botChannel: "vc1", full: true });
+    await store.set("1", "2", info, Buffer.from("pcm"));
+    expect(await service.play(channel, "2")).toBe("played");
+    expect(clips).toHaveLength(1);
+  });
 
   const voiceState = (channel: VoiceBasedChannel | null, bot = false) =>
     ({

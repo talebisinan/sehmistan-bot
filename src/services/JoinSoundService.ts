@@ -54,14 +54,7 @@ export class JoinSoundService {
     const music = this.registry.forGuild(channel.guild.id);
     if (!this.canPlayIn(channel)) return "busy";
 
-    const me = channel.guild.members.me;
-    const permissions = me ? channel.permissionsFor(me) : null;
-    if (
-      !permissions?.has(PermissionsBitField.Flags.Connect) ||
-      !permissions.has(PermissionsBitField.Flags.Speak)
-    ) {
-      return "no-permission";
-    }
+    if (!this.canJoinAndSpeak(channel)) return "no-permission";
 
     await sleep(this.delayMs);
     // They may have left already, or the bot got busy meanwhile.
@@ -71,6 +64,20 @@ export class JoinSoundService {
     onPlay();
     await music.playClip(channel, pcm, { leaveAfter: joining });
     return "played";
+  }
+
+  /**
+   * Whether Discord will let the bot in and hear it. Without View Channel (a
+   * private channel), or in a full one, a join request is silently ignored and
+   * would only fail after the 45 s connection timeout.
+   */
+  private canJoinAndSpeak(channel: VoiceBasedChannel): boolean {
+    // Already in this channel: nothing to join.
+    if (this.registry.forGuild(channel.guild.id).getVoiceChannelId() === channel.id) return true;
+    const me = channel.guild.members.me;
+    const permissions = me ? channel.permissionsFor(me) : null;
+    if (!channel.joinable || !permissions?.has(PermissionsBitField.Flags.Speak)) return false;
+    return !channel.full || permissions.has(PermissionsBitField.Flags.MoveMembers);
   }
 
   private canPlayIn(channel: VoiceBasedChannel): boolean {

@@ -146,7 +146,7 @@ export class JoinSoundCommand implements SlashCommand {
       played: `🔔 Played **${info.title}**.`,
       none: "📭 Your join sound's file is missing — set it again with `/joinsound set`.",
       busy: "🔇 I'm busy in another channel (or a quiz is running), so I can't play it right now.",
-      "no-permission": `❌ I need Connect and Speak in **${channel.name}**.`,
+      "no-permission": `❌ I can't get into **${channel.name}**: I need View Channel, Connect and Speak there (and it can't be full).`,
     } as const;
     await interaction.editReply(messages[result]);
   }
