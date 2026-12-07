@@ -9,6 +9,7 @@ A Discord music and voice utility bot powered by `discord.js`, `yt-dlp`, `ffmpeg
 - Queue, skip, stop, seek, and radio-style queue expansion
 - A live `/np` panel with playback buttons, and audio filters (bass boost, nightcore, vaporwave, 8D)
 - Join sounds: everyone can pick a short YouTube clip the bot plays when they join voice
+- `/quiz`: a guess-the-song game with multiple-choice buttons, from a playlist or a theme
 - Voice moderation helpers: `/bam`, `/bambam`, `/takewalk`, `/lottery`
 - Utility commands: `/help`, `/perms`, `/clean`, `/say`, `/kufur`
 

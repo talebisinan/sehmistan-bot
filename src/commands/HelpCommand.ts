@@ -45,6 +45,7 @@ export class HelpCommand implements SlashCommand {
             "`/bambam` — Disconnect everyone from your current voice channel",
             "`/takewalk <user>` — Take someone in your voice channel on a 5-stop tour",
             "`/lottery` — Pick a random person from your current voice channel",
+            "`/quiz start <songs> [rounds]` — Guess-the-song quiz from a playlist or a theme (`/quiz stop` ends it)",
             "`/joinsound set <url> [start] [length]` — Your own intro clip when you join voice (`remove`, `preview`)",
             "`/perms` — Show required permissions for bot commands",
             "`/kufur` — Rastgele bir Türkçe küfür söyler",

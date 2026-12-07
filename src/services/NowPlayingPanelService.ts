@@ -1,4 +1,4 @@
-import type { ChatInputCommandInteraction, Message } from "discord.js";
+import { MessageFlags, type ChatInputCommandInteraction, type Message } from "discord.js";
 import { panelFingerprint, renderPanel, type PanelState } from "../shared/nowPlayingPanel";
 import type { MusicServiceRegistry } from "./MusicServiceRegistry";
 
@@ -29,6 +29,13 @@ export class NowPlayingPanelService {
   async show(interaction: ChatInputCommandInteraction): Promise<void> {
     const guildId = interaction.guildId!;
     const music = this.registry.forGuild(guildId);
+    if (!music.getVoiceChannelId()) {
+      await interaction.reply({
+        content: "📭 Nothing is playing right now. Start something with `/p`.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
     const payload = renderPanel(music);
     const response = await interaction.reply({ ...payload, withResponse: true });
     const message = response.resource?.message;

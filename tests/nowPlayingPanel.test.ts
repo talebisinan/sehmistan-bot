@@ -131,3 +131,15 @@ describe("NowPlayingPanelService", () => {
     expect(service.isPanel("g1", "m1")).toBe(false);
   });
 });
+
+test("/np with the bot out of voice answers privately instead of posting a panel", async () => {
+  const music = new MusicService({} as PlayableTrackResolver, {} as YtdlpService);
+  const service = new NowPlayingPanelService({ forGuild: () => music } as unknown as MusicServiceRegistry);
+  let reply: { content?: string; flags?: unknown } = {};
+  await service.show({
+    guildId: "g1",
+    reply: async (payload: typeof reply) => void (reply = payload),
+  } as unknown as ChatInputCommandInteraction);
+  expect(reply.content).toContain("Nothing is playing");
+  expect(service.isPanel("g1", "anything")).toBe(false);
+});

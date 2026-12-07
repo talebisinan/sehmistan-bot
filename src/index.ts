@@ -18,6 +18,7 @@ import { NowPlayingPanelService } from "./services/NowPlayingPanelService";
 import { ClipExtractor } from "./services/ClipExtractor";
 import { JoinSoundStore } from "./services/JoinSoundStore";
 import { JoinSoundService } from "./services/JoinSoundService";
+import { QuizService } from "./services/QuizService";
 import { cleanupStaleTempFiles } from "./services/MusicService";
 
 // Commands
@@ -45,6 +46,7 @@ import { LoopCommand } from "./commands/LoopCommand";
 import { NowPlayingCommand } from "./commands/NowPlayingCommand";
 import { FilterCommand } from "./commands/FilterCommand";
 import { JoinSoundCommand } from "./commands/JoinSoundCommand";
+import { QuizCommand } from "./commands/QuizCommand";
 
 // Interaction handlers
 import { MusicSearchSelectHandler } from "./interactions/MusicSearchSelectHandler";
@@ -53,6 +55,7 @@ import { TakeWalkUserSelectHandler } from "./interactions/TakeWalkUserSelectHand
 import { TakeWalkModalHandler } from "./interactions/TakeWalkModalHandler";
 import { NowPlayingButtonHandler } from "./interactions/NowPlayingButtonHandler";
 import { NowPlayingFilterSelectHandler } from "./interactions/NowPlayingFilterSelectHandler";
+import { QuizAnswerButtonHandler } from "./interactions/QuizAnswerButtonHandler";
 
 process.on("warning", (warning) => {
   if (warning.name === "TimeoutNegativeWarning") return;
@@ -86,6 +89,7 @@ const panelService = new NowPlayingPanelService(musicRegistry);
 const clipExtractor = new ClipExtractor(ytdlpService);
 const joinSoundStore = new JoinSoundStore(config.dataDir);
 const joinSoundService = new JoinSoundService(joinSoundStore, musicRegistry);
+const quizService = new QuizService(musicRegistry, ytdlpService, clipExtractor);
 
 const commands: SlashCommand[] = [
   new PlayCommand(voiceGuard),
@@ -110,6 +114,7 @@ const commands: SlashCommand[] = [
   new TakeWalkCommand(voiceGuard, walkService),
   new LotteryCommand(),
   new JoinSoundCommand(joinSoundStore, joinSoundService, clipExtractor, ytdlpService),
+  new QuizCommand(voiceGuard, quizService),
   new PermsCommand(walkService),
   new HelpCommand(),
 ];
@@ -117,7 +122,10 @@ const commands: SlashCommand[] = [
 const commandRegistry = new CommandRegistry(commands, voiceGuard, musicRegistry);
 
 const interactionRouter = new InteractionRouter({
-  button: [new NowPlayingButtonHandler(musicRegistry, panelService, voiceGuard)],
+  button: [
+    new NowPlayingButtonHandler(musicRegistry, panelService, voiceGuard),
+    new QuizAnswerButtonHandler(quizService),
+  ],
   stringSelect: [
     new MusicSearchSelectHandler(musicRegistry, voiceGuard),
     new QueueJumpSelectHandler(musicRegistry),
