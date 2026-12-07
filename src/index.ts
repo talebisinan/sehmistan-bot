@@ -39,6 +39,7 @@ import { ShuffleCommand } from "./commands/ShuffleCommand";
 import { RemoveCommand } from "./commands/RemoveCommand";
 import { LoopCommand } from "./commands/LoopCommand";
 import { NowPlayingCommand } from "./commands/NowPlayingCommand";
+import { FilterCommand } from "./commands/FilterCommand";
 
 // Interaction handlers
 import { MusicSearchSelectHandler } from "./interactions/MusicSearchSelectHandler";
@@ -86,6 +87,7 @@ const commands: SlashCommand[] = [
   new ShuffleCommand(voiceGuard),
   new RemoveCommand(voiceGuard),
   new LoopCommand(voiceGuard),
+  new FilterCommand(voiceGuard),
   new QueueCommand(),
   new NowPlayingCommand(),
   new RadioCommand(voiceGuard),

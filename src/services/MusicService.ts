@@ -13,6 +13,13 @@ import {
   entersState,
 } from "@discordjs/voice";
 import { readdir } from "fs/promises";
+import {
+  buildFilterChain,
+  PCM_OUTPUT_ARGS,
+  pcmByteOffset,
+  AUDIO_FILTERS,
+  type AudioFilter,
+} from "../shared/audioFilters";
 import { formatDuration, sleep } from "../shared/format";
 import { extractVideoId, isYouTubeUrl } from "../shared/youtube";
 import type { VoiceBasedChannel } from "discord.js";
@@ -26,7 +33,7 @@ import { YtdlpService } from "./YtdlpService";
 import { createReadStream, unlink } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { PassThrough } from "stream";
+import { PassThrough, Readable } from "stream";
 
 export interface QueueItem {
   url: string;
@@ -90,13 +97,26 @@ type ResolvedTrack = PlayableTrack & {
   duration?: string;
 };
 
-/** ffmpeg args decoding stdin to 48 kHz stereo s16le PCM, written to `output`. */
-function buildFfmpegArgs(seekSeconds: number, output: string): string[] {
-  const args = ["-i", "pipe:0"];
-  if (seekSeconds > 0) args.push("-ss", String(seekSeconds));
-  args.push("-f", "s16le", "-ar", "48000", "-ac", "2", "-loglevel", "error", output);
+/**
+ * ffmpeg args decoding stdin to 48 kHz stereo s16le PCM, written to `output`,
+ * starting `seekSeconds` in and with `filter` applied. `rawInput` marks stdin
+ * as already being that PCM (a prefetched file).
+ */
+export function buildFfmpegArgs(
+  seekSeconds: number,
+  output: string,
+  filter: AudioFilter = "off",
+  rawInput = false,
+): string[] {
+  const args = rawInput ? [...PCM_OUTPUT_ARGS, "-i", "pipe:0"] : ["-i", "pipe:0"];
+  const chain = buildFilterChain(filter, seekSeconds);
+  if (chain) args.push("-af", chain);
+  args.push(...PCM_OUTPUT_ARGS, "-loglevel", "error", output);
   return args;
 }
+
+/** Longest a {@link MusicService.playClip} clip may run before it's cut off. */
+const MAX_CLIP_MS = 30_000;
 
 /**
  * Waits until the PassThrough has at least INITIAL_BUFFER_BYTES of data
@@ -179,6 +199,17 @@ export class MusicService {
   private prefetchCache = new Map<string, PrefetchEntry>();
   /** Tracks per-URL play attempt counts for the retry logic. */
   private playAttempts = new Map<string, number>();
+  private filter: AudioFilter = "off";
+  /** Speed of the filter the current resource was started with. */
+  private currentSpeed = 1;
+  private readonly changeListeners = new Set<() => void>();
+  /**
+   * Set while something else owns voice (a quiz): play/radio refuse with this
+   * message instead of queueing music on top of it.
+   */
+  private lockReason: string | null = null;
+  /** Serialises playClip() calls so overlapping clips play one after another. */
+  private clipChain: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly resolver: PlayableTrackResolver,
@@ -190,14 +221,17 @@ export class MusicService {
     urlOrQuery: string,
     requestedBy: string = "Unknown",
   ): Promise<{ title: string; duration?: string; queued: number }> {
+    this.assertUnlocked();
     const collection = await this.resolver.resolveCollection(urlOrQuery);
     if (collection) {
       return this.playCollection(channel, collection, requestedBy);
     }
 
     const { url, title, durationSec = 0 } = await this.resolveTrack(urlOrQuery);
+    this.assertUnlocked();
     const item = this.createQueueItem(url, title, durationSec, requestedBy);
     this.queue.push(item);
+    this.notifyChange();
     await this.ensurePlayback(channel);
     return { title: item.title, duration: item.duration, queued: 1 };
   }
@@ -211,6 +245,7 @@ export class MusicService {
     queued: number;
     tracks: Array<{ url: string; title: string; duration?: string }>;
   }> {
+    this.assertUnlocked();
     let seedUrl: string;
     let seedTitle: string;
 
@@ -247,9 +282,11 @@ export class MusicService {
       this.createQueueItem(t.url, t.title, t.durationSec, requestedBy),
     );
 
+    this.assertUnlocked();
     for (const item of queueItems) {
       this.queue.push(item);
     }
+    this.notifyChange();
 
     await this.ensurePlayback(channel);
 
@@ -273,6 +310,7 @@ export class MusicService {
     if (collection.tracks.length === 0)
       throw new Error("Playlist is empty or unavailable");
 
+    this.assertUnlocked();
     for (const track of collection.tracks) {
       this.queue.push(
         this.createQueueItem(
@@ -283,6 +321,7 @@ export class MusicService {
         ),
       );
     }
+    this.notifyChange();
 
     await this.ensurePlayback(channel);
 
@@ -589,6 +628,7 @@ export class MusicService {
       this.currentSong = null;
       this.isLoadingNext = false;
       this.startIdleTimer();
+      this.notifyChange();
       return;
     }
 
@@ -602,9 +642,8 @@ export class MusicService {
       if (prefetched?.ready) {
         this.prefetchCache.delete(item.url);
 
-        const startByte = seekSeconds > 0 ? seekSeconds * 192_000 : 0;
         const fileStream = createReadStream(prefetched.path, {
-          start: startByte,
+          start: pcmByteOffset(seekSeconds),
           highWaterMark: 10 * 1024 * 1024,
         });
         this.currentFileStream = fileStream;
@@ -613,12 +652,29 @@ export class MusicService {
         fileStream.on("close", cleanupFile);
         fileStream.on("error", cleanupFile);
 
-        const resource = createAudioResource(fileStream, {
+        // The prefetch is unfiltered PCM; with a filter on, run it through
+        // ffmpeg. The byte offset above already did the seek.
+        let audio: Readable = fileStream;
+        if (this.filter !== "off") {
+          const ffmpeg = spawn("ffmpeg", buildFfmpegArgs(0, "pipe:1", this.filter, true), {
+            stdio: ["pipe", "pipe", "ignore"],
+          });
+          this.ffmpegProcess = ffmpeg;
+          ffmpeg.on("error", (e) => console.error("❌ ffmpeg filter process error:", e));
+          ffmpeg.stdin!.on("error", (e: NodeJS.ErrnoException) => {
+            if (e.code !== "EPIPE") console.error("❌ ffmpeg filter stdin error:", e);
+          });
+          fileStream.pipe(ffmpeg.stdin!);
+          audio = ffmpeg.stdout!;
+        }
+
+        const resource = createAudioResource(audio, {
           inputType: StreamType.Raw,
         });
         this.currentSong = item;
         this.currentResource = resource;
         this.currentOffsetSec = seekSeconds;
+        this.currentSpeed = AUDIO_FILTERS[this.filter].speed;
         this.playAttempts.delete(item.url);
         this.player!.play(resource);
         this.isPlaying = true;
@@ -632,7 +688,7 @@ export class MusicService {
         });
         this.ytdlpProcess = ytdlp;
 
-        const ffmpeg = spawn("ffmpeg", buildFfmpegArgs(seekSeconds, "pipe:1"), {
+        const ffmpeg = spawn("ffmpeg", buildFfmpegArgs(seekSeconds, "pipe:1", this.filter), {
           stdio: ["pipe", "pipe", "pipe"],
         });
         this.ffmpegProcess = ffmpeg;
@@ -699,6 +755,7 @@ export class MusicService {
         this.currentSong = item;
         this.currentResource = resource;
         this.currentOffsetSec = seekSeconds;
+        this.currentSpeed = AUDIO_FILTERS[this.filter].speed;
         this.playAttempts.delete(item.url);
         this.player!.play(resource);
         this.isPlaying = true;
@@ -708,6 +765,7 @@ export class MusicService {
 
       console.log(`🔊 Player state: ${this.player!.state.status}`);
       this.refreshPrefetch();
+      this.notifyChange();
     } catch (error) {
       console.error("❌ Playback error:", error);
       if (session !== this.session) return;
@@ -763,13 +821,17 @@ export class MusicService {
   /** Pauses playback; false when nothing is playing or it's already paused. */
   pause(): boolean {
     if (!this.player || !this.isPlaying || this.isPaused()) return false;
-    return this.player.pause();
+    const paused = this.player.pause();
+    this.notifyChange();
+    return paused;
   }
 
   /** Resumes paused playback; false when not paused. */
   resume(): boolean {
     if (!this.player || !this.isPaused()) return false;
-    return this.player.unpause();
+    const resumed = this.player.unpause();
+    this.notifyChange();
+    return resumed;
   }
 
   isPaused(): boolean {
@@ -783,6 +845,7 @@ export class MusicService {
       [this.queue[i], this.queue[j]] = [this.queue[j]!, this.queue[i]!];
     }
     if (this.isPlaying) this.refreshPrefetch();
+    this.notifyChange();
     return this.queue.length;
   }
 
@@ -793,21 +856,143 @@ export class MusicService {
     }
     const [removed] = this.queue.splice(position - 1, 1);
     if (this.isPlaying) this.refreshPrefetch();
+    this.notifyChange();
     return removed ?? null;
   }
 
   setLoopMode(mode: LoopMode): void {
     this.loopMode = mode;
+    this.notifyChange();
   }
 
   getLoopMode(): LoopMode {
     return this.loopMode;
   }
 
+  /**
+   * Sets the audio filter for this and every later song. The current song is
+   * restarted from where it is, since ffmpeg can't change filters mid-stream.
+   */
+  setFilter(filter: AudioFilter): void {
+    if (filter === this.filter) return;
+    this.filter = filter;
+    const position = this.getPositionSec();
+    if (position !== null && this.isPlaying) this.seek(Math.floor(position));
+    this.notifyChange();
+  }
+
+  getFilter(): AudioFilter {
+    return this.filter;
+  }
+
   /** Seconds into the current song, or null when nothing is playing. */
   getPositionSec(): number | null {
     if (!this.currentSong || !this.currentResource) return null;
-    return this.currentOffsetSec + this.currentResource.playbackDuration / 1000;
+    // A speed-changing filter plays more (or less) of the song per real second.
+    const playedSec = (this.currentResource.playbackDuration / 1000) * this.currentSpeed;
+    return this.currentOffsetSec + playedSec;
+  }
+
+  /** Calls `listener` whenever the song, queue, or a playback setting changes. */
+  onChange(listener: () => void): () => void {
+    this.changeListeners.add(listener);
+    return () => this.changeListeners.delete(listener);
+  }
+
+  private notifyChange(): void {
+    for (const listener of this.changeListeners) {
+      try {
+        listener();
+      } catch (error) {
+        console.error("❌ Music change listener failed:", error);
+      }
+    }
+  }
+
+  /** Makes play/radio refuse with `reason` until {@link unlock}. */
+  lock(reason: string): void {
+    this.lockReason = reason;
+  }
+
+  unlock(): void {
+    this.lockReason = null;
+  }
+
+  isLocked(): boolean {
+    return this.lockReason !== null;
+  }
+
+  private assertUnlocked(): void {
+    if (this.lockReason) throw new Error(this.lockReason);
+  }
+
+  /** True while a song is playing, loading, or waiting in the queue. */
+  isBusy(): boolean {
+    return this.isPlaying || this.isLoadingNext || this.queue.length > 0;
+  }
+
+  /** The voice channel the bot is connected to for this guild, if any. */
+  getVoiceChannelId(): string | null {
+    return this.connection?.joinConfig.channelId ?? null;
+  }
+
+  /**
+   * Plays a short raw PCM clip (48 kHz stereo s16le) in `channel` on top of the
+   * music: the music player pauses while it's swapped out, then carries on.
+   * Joins the channel if the bot isn't in voice, and with `leaveAfter` leaves
+   * again once the clip is done, unless music started meanwhile. Clips are
+   * queued, never overlapped. Does nothing if the bot is in another channel.
+   */
+  playClip(
+    channel: VoiceBasedChannel,
+    pcm: Buffer,
+    options: { leaveAfter?: boolean; signal?: AbortSignal } = {},
+  ): Promise<void> {
+    const run = this.clipChain.then(() => this.playClipNow(channel, pcm, options));
+    this.clipChain = run.catch(() => {});
+    return run;
+  }
+
+  private async playClipNow(
+    channel: VoiceBasedChannel,
+    pcm: Buffer,
+    { leaveAfter = false, signal }: { leaveAfter?: boolean; signal?: AbortSignal },
+  ): Promise<void> {
+    if (signal?.aborted) return;
+    if (this.connection && this.getVoiceChannelId() !== channel.id) return;
+    if (!this.connection) await this.initConnection(channel);
+    // A clip counts as activity: don't let the idle timeout cut it (or a quiz) off.
+    this.cancelIdleTimer();
+
+    const session = this.session;
+    const connection = this.connection!;
+    const clipPlayer = createAudioPlayer({
+      behaviors: { noSubscriber: NoSubscriberBehavior.Play },
+    });
+    clipPlayer.on("error", (error) => console.error("❌ Clip player error:", error));
+    const onAbort = () => clipPlayer.stop(true);
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    try {
+      connection.subscribe(clipPlayer);
+      clipPlayer.play(createAudioResource(Readable.from([pcm]), { inputType: StreamType.Raw }));
+      const clipMs = (pcm.length / 192_000) * 1000;
+      await entersState(clipPlayer, AudioPlayerStatus.Idle, Math.min(clipMs + 5_000, MAX_CLIP_MS));
+    } catch {
+      // Timed out: stopped below either way.
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
+      clipPlayer.removeAllListeners();
+      clipPlayer.stop(true);
+      // disconnect() ran meanwhile: that connection and player are gone.
+      if (session === this.session && this.connection === connection) {
+        if (this.player) connection.subscribe(this.player);
+        if (!this.isBusy()) {
+          if (leaveAfter) this.disconnect();
+          else if (!this.idleTimer) this.startIdleTimer();
+        }
+      }
+    }
   }
 
   jumpTo(url: string): string | null {
@@ -830,8 +1015,10 @@ export class MusicService {
       this.playNext();
     }
 
+    this.notifyChange();
     return target.title;
   }
+
   stop(): boolean {
     const hadAnything = this.isPlaying || this.queue.length > 0;
     this.queue = [];
@@ -840,6 +1027,7 @@ export class MusicService {
     // Cleared first so the Idle handler has no finished song to loop back in.
     this.currentSong = null;
     if (this.isPlaying) this.player?.stop();
+    this.notifyChange();
     return hadAnything;
   }
 
@@ -880,6 +1068,8 @@ export class MusicService {
     this.pendingSeek = null;
     this.skipRequested = false;
     this.loopMode = "off";
+    this.filter = "off";
+    this.currentSpeed = 1;
     this.playAttempts.clear();
     if (this.connection) {
       if (this.connection.state.status !== VoiceConnectionStatus.Destroyed) {
@@ -894,6 +1084,7 @@ export class MusicService {
       this.player.stop(true);
       this.player = null;
     }
+    this.notifyChange();
   }
 
   getQueueLength(): number {

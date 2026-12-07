@@ -24,6 +24,8 @@ export class HelpCommand implements SlashCommand {
             "`/stop` — Stop playback and clear the entire queue",
             "`/seek <position>` — Seek within the current song (e.g. `1:30` or `90`)",
             "`/loop <mode>` — Loop the current song, the whole queue, or turn it off",
+            "`/filter <effect>` — Bass boost, nightcore, vaporwave, 8D, or off",
+            "`/filter <effect>` — Bass boost, nightcore, vaporwave, 8D, or off",
           ].join("\n"),
         },
         {
