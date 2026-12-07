@@ -10,3 +10,4 @@ youtube-cookies.txt
 tests
 .github
 docker-compose.override.yml
+data

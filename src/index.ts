@@ -15,6 +15,9 @@ import { WalkService } from "./services/WalkService";
 import { DisconnectService } from "./services/DisconnectService";
 import { AutoLeaveService } from "./services/AutoLeaveService";
 import { NowPlayingPanelService } from "./services/NowPlayingPanelService";
+import { ClipExtractor } from "./services/ClipExtractor";
+import { JoinSoundStore } from "./services/JoinSoundStore";
+import { JoinSoundService } from "./services/JoinSoundService";
 import { cleanupStaleTempFiles } from "./services/MusicService";
 
 // Commands
@@ -41,6 +44,7 @@ import { RemoveCommand } from "./commands/RemoveCommand";
 import { LoopCommand } from "./commands/LoopCommand";
 import { NowPlayingCommand } from "./commands/NowPlayingCommand";
 import { FilterCommand } from "./commands/FilterCommand";
+import { JoinSoundCommand } from "./commands/JoinSoundCommand";
 
 // Interaction handlers
 import { MusicSearchSelectHandler } from "./interactions/MusicSearchSelectHandler";
@@ -79,6 +83,9 @@ const voiceGuard = new VoiceGuard();
 const walkService = new WalkService();
 const disconnectService = new DisconnectService();
 const panelService = new NowPlayingPanelService(musicRegistry);
+const clipExtractor = new ClipExtractor(ytdlpService);
+const joinSoundStore = new JoinSoundStore(config.dataDir);
+const joinSoundService = new JoinSoundService(joinSoundStore, musicRegistry);
 
 const commands: SlashCommand[] = [
   new PlayCommand(voiceGuard),
@@ -102,6 +109,7 @@ const commands: SlashCommand[] = [
   new BamBamCommand(voiceGuard, disconnectService),
   new TakeWalkCommand(voiceGuard, walkService),
   new LotteryCommand(),
+  new JoinSoundCommand(joinSoundStore, joinSoundService, clipExtractor, ytdlpService),
   new PermsCommand(walkService),
   new HelpCommand(),
 ];
@@ -120,7 +128,7 @@ const interactionRouter = new InteractionRouter({
 });
 
 const autoLeave = new AutoLeaveService(musicRegistry);
-const bot = new Bot(config, commandRegistry, interactionRouter, autoLeave);
+const bot = new Bot(config, commandRegistry, interactionRouter, [autoLeave, joinSoundService]);
 
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {

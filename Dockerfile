@@ -36,6 +36,10 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY src ./src
 
+# Saved state (join sounds). docker-compose mounts a named volume here; creating
+# it in the image first makes the volume start out owned by the bun user.
+RUN mkdir -p /app/data && chown bun:bun /app/data
+
 ENV NODE_ENV=production \
     YTDLP_JS_RUNTIMES=bun \
     YTDLP_AUTO_UPDATE=true

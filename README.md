@@ -7,6 +7,8 @@ A Discord music and voice utility bot powered by `discord.js`, `yt-dlp`, `ffmpeg
 - Play YouTube songs and playlists
 - Search YouTube with a dropdown picker
 - Queue, skip, stop, seek, and radio-style queue expansion
+- A live `/np` panel with playback buttons, and audio filters (bass boost, nightcore, vaporwave, 8D)
+- Join sounds: everyone can pick a short YouTube clip the bot plays when they join voice
 - Voice moderation helpers: `/bam`, `/bambam`, `/takewalk`, `/lottery`
 - Utility commands: `/help`, `/perms`, `/clean`, `/say`, `/kufur`
 
@@ -38,6 +40,7 @@ cp .env.example .env
 | `YTDLP_JS_RUNTIMES` | no | JS runtime(s) passed to yt-dlp's `--js-runtimes` (the Docker image sets `bun`) |
 | `YTDLP_YOUTUBE_PLAYER_CLIENT` | no | Override the YouTube player client(s) yt-dlp uses; by default yt-dlp picks |
 | `YTDLP_AUTO_UPDATE` | no | `true` runs `yt-dlp -U` at startup and every 24h (on by default in the Docker image) |
+| `DATA_DIR` | no | Where join sounds are saved (default `./data`). In Docker this is `/app/data`, kept in the `bot-data` volume |
 
 `.env` is git-ignored and excluded from the Docker image.
 
@@ -59,7 +62,7 @@ The container reads `.env` from the project root and restarts automatically unle
 Without cookies, YouTube hides age-restricted videos **and search results** (searches come back empty), and streams take longer to start. Two ways to add them:
 
 - **From Firefox (recommended, nothing to renew):** `cp docker-compose.override.example.yml docker-compose.override.yml`, put your Firefox profile path in it, and run `docker compose up -d`. The container reads Firefox's cookie database read-only, so the cookies stay as fresh as your browser session. Chrome-based browsers don't work this way: on Linux they encrypt cookies with the desktop keyring, which the container can't reach.
-- **From a cookies file:** export a Netscape-format `youtube-cookies.txt` into the project root (git-ignored), uncomment the `volumes` block in `docker-compose.yml`, and set `YTDLP_COOKIES_FILE=/cookies/youtube-cookies.txt`. Exported cookies expire, so you'll have to re-export them now and then.
+- **From a cookies file:** export a Netscape-format `youtube-cookies.txt` into the project root (git-ignored), uncomment the cookies line under `volumes` in `docker-compose.yml`, and set `YTDLP_COOKIES_FILE=/cookies/youtube-cookies.txt`. Exported cookies expire, so you'll have to re-export them now and then.
 
 Use an age-verified YouTube account, ideally not your main Google account: YouTube may flag accounts used by bots. On startup the logs say whether cookies are configured.
 

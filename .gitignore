@@ -38,3 +38,6 @@ youtube-cookies.txt
 
 # Local compose overrides (personal paths, e.g. the Firefox cookie mount)
 docker-compose.override.yml
+
+# Saved bot state when running locally (join sounds)
+data/

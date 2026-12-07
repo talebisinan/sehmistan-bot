@@ -5,12 +5,16 @@ import {
   REST,
   Routes,
 } from "discord.js";
-import type { Interaction } from "discord.js";
+import type { Interaction, VoiceState } from "discord.js";
 import type { Config } from "../config";
-import type { AutoLeaveService } from "../services/AutoLeaveService";
 import { replyWithError } from "../shared/replies";
 import type { CommandRegistry } from "./CommandRegistry";
 import type { InteractionRouter } from "./InteractionRouter";
+
+/** Anything that reacts to members joining, leaving or moving between voice channels. */
+export interface VoiceStateListener {
+  handleVoiceStateUpdate(oldState: VoiceState, newState: VoiceState): void;
+}
 
 /**
  * Owns the Discord {@link Client}: wires gateway events to the command registry
@@ -23,7 +27,7 @@ export class Bot {
     private readonly config: Config,
     private readonly commands: CommandRegistry,
     private readonly router: InteractionRouter,
-    private readonly autoLeave: AutoLeaveService,
+    private readonly voiceListeners: VoiceStateListener[],
   ) {
     this.client = new Client({
       intents: [
@@ -68,7 +72,7 @@ export class Bot {
     this.client.on("interactionCreate", (interaction) => this.handleInteraction(interaction));
 
     this.client.on("voiceStateUpdate", (oldState, newState) =>
-      this.autoLeave.handleVoiceStateUpdate(oldState, newState),
+      this.voiceListeners.forEach((listener) => listener.handleVoiceStateUpdate(oldState, newState)),
     );
   }
 

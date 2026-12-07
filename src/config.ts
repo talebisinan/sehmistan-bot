@@ -24,7 +24,10 @@ function loadConfig() {
     process.exit(1);
   }
 
-  return { token, clientId, guildIds };
+  // Join sounds and other saved state. /app/data in Docker (a named volume).
+  const dataDir = process.env.DATA_DIR?.trim() || "./data";
+
+  return { token, clientId, guildIds, dataDir };
 }
 
 export const config = loadConfig();
