@@ -77,6 +77,8 @@ export class Bot {
     try {
       if (interaction.isChatInputCommand()) {
         await this.commands.dispatch(interaction);
+      } else if (interaction.isButton()) {
+        await this.router.routeButton(interaction);
       } else if (interaction.isStringSelectMenu()) {
         await this.router.routeStringSelect(interaction);
       } else if (interaction.isUserSelectMenu()) {

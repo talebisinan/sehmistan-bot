@@ -25,13 +25,12 @@ export class HelpCommand implements SlashCommand {
             "`/seek <position>` — Seek within the current song (e.g. `1:30` or `90`)",
             "`/loop <mode>` — Loop the current song, the whole queue, or turn it off",
             "`/filter <effect>` — Bass boost, nightcore, vaporwave, 8D, or off",
-            "`/filter <effect>` — Bass boost, nightcore, vaporwave, 8D, or off",
           ].join("\n"),
         },
         {
           name: "📋 Queue",
           value: [
-            "`/np` — Show the current song with a progress bar",
+            "`/np` — Live now-playing panel with ⏯ ⏭ 🔀 🔁 ⏹ buttons and a filter picker",
             "`/q` — Show the queue, with a dropdown to jump to any song",
             "`/shuffle` — Shuffle the upcoming songs",
             "`/remove <position>` — Remove a song by its `/q` number",

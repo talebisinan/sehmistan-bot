@@ -5,6 +5,7 @@ import {
 } from "discord.js";
 import type {
   ChatInputCommandInteraction,
+  MessageComponentInteraction,
   ModalSubmitInteraction,
   StringSelectMenuInteraction,
   UserSelectMenuInteraction,
@@ -13,8 +14,7 @@ import type {
 
 type RepliableInteraction =
   | ChatInputCommandInteraction
-  | StringSelectMenuInteraction
-  | UserSelectMenuInteraction
+  | MessageComponentInteraction
   | ModalSubmitInteraction;
 
 /**
@@ -122,6 +122,26 @@ export class VoiceGuard {
     }
 
     return channel;
+  }
+
+  /**
+   * Ensures the clicker of a shared control (the now-playing panel) is in the
+   * bot's voice channel, so people outside the call can't skip or stop it.
+   */
+  async requireListener(
+    interaction: MessageComponentInteraction,
+    botChannelId: string | null,
+  ): Promise<boolean> {
+    if (!interaction.guild || !botChannelId) {
+      await this.deny(interaction, "📭 I'm not in a voice channel right now.");
+      return false;
+    }
+    const member = await interaction.guild.members.fetch(interaction.user.id);
+    if (member.voice.channelId !== botChannelId) {
+      await this.deny(interaction, `❌ Join <#${botChannelId}> to use these controls.`);
+      return false;
+    }
+    return true;
   }
 
   private async deny(

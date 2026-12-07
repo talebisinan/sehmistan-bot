@@ -1,15 +1,18 @@
 import type {
+  ButtonInteraction,
   ModalSubmitInteraction,
   StringSelectMenuInteraction,
   UserSelectMenuInteraction,
 } from "discord.js";
 import type {
+  ButtonHandler,
   ModalHandler,
   StringSelectHandler,
   UserSelectHandler,
 } from "../core/interactions";
 
 export interface ComponentHandlers {
+  button: ButtonHandler[];
   stringSelect: StringSelectHandler[];
   userSelect: UserSelectHandler[];
   modal: ModalHandler[];
@@ -22,6 +25,12 @@ export interface ComponentHandlers {
  */
 export class InteractionRouter {
   constructor(private readonly handlers: ComponentHandlers) {}
+
+  async routeButton(interaction: ButtonInteraction): Promise<void> {
+    await this.handlers.button
+      .find((handler) => handler.matches(interaction.customId))
+      ?.handle(interaction);
+  }
 
   async routeStringSelect(
     interaction: StringSelectMenuInteraction,

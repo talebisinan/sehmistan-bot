@@ -14,6 +14,7 @@ import { VoiceGuard } from "./services/VoiceGuard";
 import { WalkService } from "./services/WalkService";
 import { DisconnectService } from "./services/DisconnectService";
 import { AutoLeaveService } from "./services/AutoLeaveService";
+import { NowPlayingPanelService } from "./services/NowPlayingPanelService";
 import { cleanupStaleTempFiles } from "./services/MusicService";
 
 // Commands
@@ -46,6 +47,8 @@ import { MusicSearchSelectHandler } from "./interactions/MusicSearchSelectHandle
 import { QueueJumpSelectHandler } from "./interactions/QueueJumpSelectHandler";
 import { TakeWalkUserSelectHandler } from "./interactions/TakeWalkUserSelectHandler";
 import { TakeWalkModalHandler } from "./interactions/TakeWalkModalHandler";
+import { NowPlayingButtonHandler } from "./interactions/NowPlayingButtonHandler";
+import { NowPlayingFilterSelectHandler } from "./interactions/NowPlayingFilterSelectHandler";
 
 process.on("warning", (warning) => {
   if (warning.name === "TimeoutNegativeWarning") return;
@@ -75,6 +78,7 @@ const musicRegistry = new MusicServiceRegistry(playableResolver, ytdlpService);
 const voiceGuard = new VoiceGuard();
 const walkService = new WalkService();
 const disconnectService = new DisconnectService();
+const panelService = new NowPlayingPanelService(musicRegistry);
 
 const commands: SlashCommand[] = [
   new PlayCommand(voiceGuard),
@@ -89,7 +93,7 @@ const commands: SlashCommand[] = [
   new LoopCommand(voiceGuard),
   new FilterCommand(voiceGuard),
   new QueueCommand(),
-  new NowPlayingCommand(),
+  new NowPlayingCommand(panelService),
   new RadioCommand(voiceGuard),
   new KufurCommand(),
   new CleanCommand(),
@@ -105,9 +109,11 @@ const commands: SlashCommand[] = [
 const commandRegistry = new CommandRegistry(commands, voiceGuard, musicRegistry);
 
 const interactionRouter = new InteractionRouter({
+  button: [new NowPlayingButtonHandler(musicRegistry, panelService, voiceGuard)],
   stringSelect: [
     new MusicSearchSelectHandler(musicRegistry, voiceGuard),
     new QueueJumpSelectHandler(musicRegistry),
+    new NowPlayingFilterSelectHandler(musicRegistry, panelService, voiceGuard),
   ],
   userSelect: [new TakeWalkUserSelectHandler(walkService)],
   modal: [new TakeWalkModalHandler(musicRegistry, walkService)],
@@ -124,6 +130,7 @@ async function shutdown(signal: string): Promise<void> {
 
   // Kills yt-dlp/ffmpeg, deletes prefetch files, and leaves voice everywhere.
   autoLeave.clear();
+  panelService.clear();
   musicRegistry.disconnectAll();
   ytdlpService.stopAutoUpdate();
   await bot.stop().catch((error) => console.error("❌ Error during shutdown:", error));
