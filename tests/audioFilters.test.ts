@@ -6,6 +6,7 @@ import {
   AUDIO_FILTERS,
   AUDIO_FILTER_NAMES,
   buildFilterChain,
+  buildSpeechChain,
   isAudioFilter,
   pcmByteOffset,
 } from "../src/shared/audioFilters";
@@ -102,4 +103,12 @@ describe("the filter list", () => {
       if (name !== "off") expect(AUDIO_FILTERS[name].af).toEndWith("alimiter=limit=0.9:level=false");
     }
   });
+});
+
+test("speech uses its own chain when a filter has one, else the music chain", () => {
+  expect(buildSpeechChain("anime")).toBe(AUDIO_FILTERS.anime.speechAf!);
+  expect(buildSpeechChain("anime")).not.toBe(AUDIO_FILTERS.anime.af);
+  expect(buildSpeechChain("anime")).toEndWith("alimiter=limit=0.9:level=false");
+  expect(buildSpeechChain("demon")).toBe(AUDIO_FILTERS.demon.af);
+  expect(buildSpeechChain("off")).toBeNull();
 });

@@ -27,6 +27,8 @@ interface AudioFilterSpec {
   description: string;
   /** ffmpeg `-af` chain, or null for no filtering. */
   af: string | null;
+  /** Chain for the bot's own voice in `/say`, when music and speech need different settings. */
+  speechAf?: string;
   /**
    * Playback speed relative to the original. Filters that change the tempo
    * have to declare it, so the playback position can be scaled.
@@ -93,6 +95,18 @@ export const AUDIO_FILTERS: Record<AudioFilter, AudioFilterSpec> = {
       "vibrato=f=5.5:d=0.12",
       "aecho=0.8:0.5:28:0.2",
       "volume=3",
+    ),
+    // The bot's own voice is a ~97 Hz man, so 1.7x only makes a higher man.
+    // 3.3x lands around 320 Hz, where anime girls talk; a bit quicker, bright
+    // and clean, with the chesty low end cut.
+    speechAf: effect(
+      resample(1.32),
+      `rubberband=tempo=${1.08 / 1.32}:pitch=2.5:formant=preserved:pitchq=quality`,
+      "highpass=f=260",
+      "equalizer=f=450:t=q:w=1:g=-5",
+      "equalizer=f=3200:t=q:w=0.9:g=7",
+      "treble=g=8:f=5500",
+      "volume=2.2",
     ),
     speed: 1,
   },
@@ -224,4 +238,9 @@ export const PCM_BYTES_PER_SEC = 192_000;
 /** Byte offset of `seconds` into raw PCM, aligned to a whole sample frame. */
 export function pcmByteOffset(seconds: number): number {
   return Math.max(0, Math.floor(seconds * 48_000)) * 4;
+}
+
+/** The `-af` chain putting `filter` on the bot's speaking voice, or null for none. */
+export function buildSpeechChain(filter: AudioFilter): string | null {
+  return AUDIO_FILTERS[filter].speechAf ?? AUDIO_FILTERS[filter].af;
 }
