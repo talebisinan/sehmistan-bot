@@ -4,7 +4,7 @@ import type { CommandContext, SlashCommand } from "../core/SlashCommand";
 import type { SpeechResult, SpeechService } from "../services/SpeechService";
 import { AUDIO_FILTER_NAMES, AUDIO_FILTERS, type AudioFilter } from "../shared/audioFilters";
 import { sleep } from "../shared/format";
-import { SPEECH_MAX_CHARS, toSpeakable, truncateSpeech } from "../shared/speech";
+import { SONG_MAX_CHARS, SPEECH_MAX_CHARS, toSpeakable, truncateSpeech } from "../shared/speech";
 
 const Flags = PermissionsBitField.Flags;
 const DEFAULT_TIMES = 1;
@@ -139,10 +139,11 @@ export class SayCommand implements SlashCommand {
       });
       if (!spoken) return "🔇 Not spoken: there are no words in it.";
 
-      const speech = truncateSpeech(spoken);
+      const limit = voice === "missile" ? SONG_MAX_CHARS : SPEECH_MAX_CHARS;
+      const speech = truncateSpeech(spoken, limit);
       const result = await this.speech.speak(channel, speech.text, voice);
       if (result !== "spoken") return SPEECH_NOTES[result];
-      return speech.cut ? `✂️ I only said the first ${SPEECH_MAX_CHARS} characters out loud.` : null;
+      return speech.cut ? `✂️ I only said the first ${limit} characters out loud.` : null;
     } catch (error) {
       console.error("❌ /say speech failed:", error);
       return "🔇 Not spoken: something went wrong with my voice.";

@@ -94,7 +94,7 @@ test("/say shows text and filter together, demon first and no karaoke", () => {
   expect(options.filter((o) => o.required).map((o) => o.name)).toEqual(["text", "filter"]);
   const values = options[1]!.choices!.map((choice) => choice.value);
   expect(values[0]).toBe("demon");
-  expect(values).toContain("army");
+  expect(values).toContain("missile");
   expect(values).toContain("off");
   expect(values).not.toContain("karaoke");
   expect(new Set(values).size).toBe(values.length);

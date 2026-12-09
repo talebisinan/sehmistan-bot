@@ -25,7 +25,7 @@ export class HelpCommand implements SlashCommand {
             "`/stop` — Stop playback and clear the entire queue",
             "`/seek <position>` — Seek within the current song (e.g. `1:30` or `90`)",
             "`/loop <mode>` — Loop the current song, the whole queue, or turn it off",
-            "`/filter <effect>` — 18 over-the-top effects: army choir, anime girl, earthquake, chipmunk, demon, drunk, deep fried… or off",
+            "`/filter <effect>` — 16 over-the-top effects: missile test, anime girl, earthquake, chipmunk, demon, drunk… or off",
           ].join("\n"),
         },
         {
@@ -55,7 +55,7 @@ export class HelpCommand implements SlashCommand {
         },
       )
       .setFooter({
-        text: `Tip: /radio with no argument seeds from whatever is currently playing.\nAnime girl voice in /say: ${VOICEVOX_CREDIT}`,
+        text: `Tip: /radio with no argument seeds from whatever is currently playing.\nAnime girl and missile test voices in /say: ${VOICEVOX_CREDIT}`,
       });
 
     await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });

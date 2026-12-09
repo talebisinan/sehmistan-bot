@@ -15,8 +15,8 @@ services:
       # To use an exported cookies file instead, uncomment and set YTDLP_COOKIES_FILE=/cookies/youtube-cookies.txt in .env
       # - ./youtube-cookies.txt:/cookies/youtube-cookies.txt:ro
 
-  # The anime girl voice of /say (about a 2 GB download, the first time only).
-  # Only the bot can reach it: no ports are published. Voice: VOICEVOX:春日部つむぎ
+  # The anime girl and missile test voices of /say (about a 2 GB download, the first time only).
+  # Only the bot can reach it: no ports are published. Voices: VOICEVOX:春日部つむぎ, VOICEVOX:波音リツ
   voicevox:
     image: voicevox/voicevox_engine:cpu-0.26.2@sha256:5bab72a79a45f2ad899a531200042800e149670d3b2ad7a5a1d66e5671ddfd3b
     restart: unless-stopped

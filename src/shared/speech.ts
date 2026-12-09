@@ -2,6 +2,8 @@
 
 /** Longest text read out loud: roughly half a minute of speech. */
 export const SPEECH_MAX_CHARS = 400;
+/** Sung text takes about three times as long. */
+export const SONG_MAX_CHARS = 180;
 
 export interface MentionNames {
   user(id: string): string | undefined;

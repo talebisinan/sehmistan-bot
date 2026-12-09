@@ -24,8 +24,8 @@ describe("a filter for one song", () => {
     const { music, channel } = setup();
     await music.play(channel, "x", "me", "demon");
     await music.play(channel, "y", "me");
-    await music.play(channel, "list", "me", "army");
-    expect(music.getQueue().map((s) => s.filter)).toEqual(["demon", undefined, "army", "army"]);
+    await music.play(channel, "list", "me", "missile");
+    expect(music.getQueue().map((s) => s.filter)).toEqual(["demon", undefined, "missile", "missile"]);
     expect(music.getFilter()).toBe("off");
   });
 

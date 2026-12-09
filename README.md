@@ -7,11 +7,11 @@ A Discord music and voice utility bot powered by `discord.js`, `yt-dlp`, `ffmpeg
 - Play YouTube songs and playlists
 - Search YouTube with a dropdown picker
 - Queue, skip, stop, seek, and radio-style queue expansion
-- A live `/np` panel with playback buttons, and 18 over-the-top audio filters (army choir, anime girl, bass boost, earthquake, nightcore, chipmunk, demon, 8D, drunk, deep fried…)
+- A live `/np` panel with playback buttons, and 16 over-the-top audio filters (missile test, anime girl, bass boost, earthquake, nightcore, chipmunk, demon, 8D, drunk, underwater…)
 - Join sounds: everyone can pick a short YouTube clip the bot plays when they join voice
 - `/quiz`: a guess-the-song game with multiple-choice buttons, from a playlist or a theme
 - A Turkish voice: `/say` also speaks out loud, as a demon or with any other `/filter` effect. Speech is generated locally, so the text is never sent to a speech service
-- An anime girl voice in `/say`, by [VOICEVOX](https://voicevox.hiroshiba.jp) (VOICEVOX:春日部つむぎ), speaking Turkish with a Japanese accent
+- Two women's voices in `/say`, by [VOICEVOX](https://voicevox.hiroshiba.jp): an anime girl who talks (VOICEVOX:春日部つむぎ) and a "missile test" singer who turns the text into a march (VOICEVOX:波音リツ). Both have a Japanese accent
 - Voice moderation helpers: `/bam`, `/bambam`, `/takewalk`, `/lottery`
 - Utility commands: `/help`, `/perms`, `/clean`, `/say`, `/kufur`
 
@@ -45,7 +45,7 @@ cp .env.example .env
 | `YTDLP_AUTO_UPDATE` | no | `true` runs `yt-dlp -U` at startup and every 24h (on by default in the Docker image) |
 | `DATA_DIR` | no | Where join sounds are saved (default `./data`). In Docker this is `/app/data`, kept in the `bot-data` volume |
 | `PIPER_DIR` | no | Folder with the [Piper](https://github.com/rhasspy/piper) speech engine and a `voice.onnx`, for `/say` out loud (built into the Docker image; without it `/say` is text only) |
-| `VOICEVOX_URL` | no | A [VOICEVOX](https://voicevox.hiroshiba.jp) engine for the anime girl voice of `/say` (docker-compose runs one; without it that voice falls back to a pitch effect) |
+| `VOICEVOX_URL` | no | A [VOICEVOX](https://voicevox.hiroshiba.jp) engine for the anime girl and missile test voices of `/say` (docker-compose runs one; without it they fall back to effects) |
 
 `.env` is git-ignored and excluded from the Docker image.
 

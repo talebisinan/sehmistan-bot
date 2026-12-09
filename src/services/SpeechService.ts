@@ -1,8 +1,10 @@
 import { spawn } from "child_process";
 import { existsSync } from "fs";
 import { join } from "path";
+import type { Writable } from "stream";
 import type { VoiceBasedChannel } from "discord.js";
-import { buildSpeechChain, PCM_BYTES_PER_SEC, PCM_OUTPUT_ARGS, type AudioFilter } from "../shared/audioFilters";
+import { buildFilterChain, PCM_BYTES_PER_SEC, PCM_OUTPUT_ARGS, type AudioFilter } from "../shared/audioFilters";
+import { marchMix } from "../shared/marchSong";
 import { clipAccess } from "./clipAccess";
 import type { MusicServiceRegistry } from "./MusicServiceRegistry";
 import type { VoicevoxClient } from "./VoicevoxClient";
@@ -60,74 +62,96 @@ export class SpeechService {
   }
 
   /**
-   * `text` as raw 48 kHz stereo PCM with `effect` applied. The anime girl is
-   * her own voice, not an effect: no filter turns a man into one.
+   * `text` as raw 48 kHz stereo PCM with `effect` applied. Two of them are
+   * their own voices, not effects, because no filter turns a man into a woman:
+   * the anime girl talks, and "missile test" is a woman singing the text as a march.
    */
   async synthesize(text: string, effect: AudioFilter): Promise<Buffer> {
     if (effect === "anime" && this.voicevox) {
       const pcm = await this.voicevox.synthesize(text);
       return pcm.subarray(0, MAX_SPEECH_SEC * PCM_BYTES_PER_SEC);
     }
+    if (effect === "missile" && this.voicevox) {
+      const { pcm, finaleSec } = await this.voicevox.sing(text, MAX_SPEECH_SEC);
+      return finishWithFfmpeg([...PCM_OUTPUT_ARGS, "-i", "pipe:0"], marchMix(finaleSec), (stdin) => stdin.end(pcm));
+    }
     return this.synthesizeWithPiper(text, effect);
   }
 
-  private synthesizeWithPiper(text: string, effect: AudioFilter): Promise<Buffer> {
+  private async synthesizeWithPiper(text: string, effect: AudioFilter): Promise<Buffer> {
     const dir = this.piperDir;
-    if (!dir) return Promise.reject(new Error("No speech engine is installed"));
+    if (!dir) throw new Error("No speech engine is installed");
 
-    return new Promise((resolve, reject) => {
-      // The text goes in through stdin, never through a shell or an argument.
-      const piper = spawn(join(dir, "piper"), ["--model", join(dir, "voice.onnx"), "--output-raw", "--quiet"], {
-        stdio: ["pipe", "pipe", "pipe"],
-      });
-      const chain = buildSpeechChain(effect);
-      const ffmpeg = spawn(
-        "ffmpeg",
-        [
-          ...VOICE_INPUT_ARGS,
-          ...(chain ? ["-af", chain] : []),
-          "-t", String(MAX_SPEECH_SEC),
-          ...PCM_OUTPUT_ARGS,
-          "-loglevel", "error",
-          "pipe:1",
-        ],
-        { stdio: ["pipe", "pipe", "pipe"] },
-      );
-
-      const chunks: Buffer[] = [];
-      let errors = "";
-      let settled = false;
-      const finish = (error: Error | null) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        piper.kill("SIGKILL");
-        ffmpeg.kill("SIGKILL");
-        if (error) return reject(error);
-        const pcm = Buffer.concat(chunks);
-        if (pcm.length < PCM_BYTES_PER_SEC / 10) {
-          return reject(new Error(`The speech engine produced no audio. ${errors.trim().slice(0, 300)}`.trim()));
-        }
-        resolve(pcm);
-      };
-      const timer = setTimeout(() => finish(new Error("Speaking timed out")), SYNTH_TIMEOUT_MS);
-
-      ffmpeg.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-      piper.stderr.on("data", (data: Buffer) => (errors += data.toString()));
-      ffmpeg.stderr.on("data", (data: Buffer) => (errors += data.toString()));
-      // EPIPE just means the other side ended first; its exit is handled below.
-      const onPipeError = (error: NodeJS.ErrnoException) => {
-        if (error.code !== "EPIPE") console.error("❌ speech pipe error:", error);
-      };
-      piper.stdin.on("error", onPipeError);
-      piper.stdout.on("error", onPipeError);
-      ffmpeg.stdin.on("error", onPipeError);
-      piper.on("error", finish);
-      ffmpeg.on("error", finish);
-      ffmpeg.on("close", () => finish(null));
-
-      piper.stdout.pipe(ffmpeg.stdin);
-      piper.stdin.end(`${text}\n`);
+    // The text goes in through stdin, never through a shell or an argument.
+    const piper = spawn(join(dir, "piper"), ["--model", join(dir, "voice.onnx"), "--output-raw", "--quiet"], {
+      stdio: ["pipe", "pipe", "pipe"],
     });
+    let errors = "";
+    piper.stderr.on("data", (data: Buffer) => (errors += data.toString()));
+    piper.stdin.on("error", ignoreEpipe);
+    piper.stdout.on("error", ignoreEpipe);
+    const crashed = new Promise<never>((_, reject) => piper.on("error", reject));
+    try {
+      const audio = finishWithFfmpeg(VOICE_INPUT_ARGS, buildFilterChain(effect), (stdin) => {
+        piper.stdout.pipe(stdin);
+        piper.stdin.end(`${text}\n`);
+      });
+      return await Promise.race([audio, crashed]);
+    } catch (error) {
+      if (errors.trim()) console.error("❌ Piper:", errors.trim().slice(0, 500));
+      throw error;
+    } finally {
+      piper.kill("SIGKILL");
+    }
   }
+}
+
+/** EPIPE just means the other side ended first; its exit is handled separately. */
+function ignoreEpipe(error: NodeJS.ErrnoException): void {
+  if (error.code !== "EPIPE") console.error("❌ speech pipe error:", error);
+}
+
+/** Runs what `feed` writes through ffmpeg's `chain` and collects it as raw PCM. */
+function finishWithFfmpeg(
+  inputArgs: string[],
+  chain: string | null,
+  feed: (stdin: Writable) => void,
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const ffmpeg = spawn(
+      "ffmpeg",
+      [
+        ...inputArgs,
+        ...(chain ? ["-af", chain] : []),
+        "-t", String(MAX_SPEECH_SEC + 2),
+        ...PCM_OUTPUT_ARGS,
+        "-loglevel", "error",
+        "pipe:1",
+      ],
+      { stdio: ["pipe", "pipe", "pipe"] },
+    );
+    const chunks: Buffer[] = [];
+    let errors = "";
+    let settled = false;
+    const finish = (error: Error | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      ffmpeg.kill("SIGKILL");
+      if (error) return reject(error);
+      const pcm = Buffer.concat(chunks);
+      if (pcm.length < PCM_BYTES_PER_SEC / 10) {
+        return reject(new Error(`The speech engine produced no audio. ${errors.trim().slice(0, 300)}`.trim()));
+      }
+      resolve(pcm);
+    };
+    const timer = setTimeout(() => finish(new Error("Speaking timed out")), SYNTH_TIMEOUT_MS);
+
+    ffmpeg.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+    ffmpeg.stderr.on("data", (data: Buffer) => (errors += data.toString()));
+    ffmpeg.stdin.on("error", ignoreEpipe);
+    ffmpeg.on("error", finish);
+    ffmpeg.on("close", () => finish(null));
+    feed(ffmpeg.stdin);
+  });
 }

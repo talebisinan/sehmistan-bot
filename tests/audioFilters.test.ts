@@ -6,7 +6,6 @@ import {
   AUDIO_FILTERS,
   AUDIO_FILTER_NAMES,
   buildFilterChain,
-  buildSpeechChain,
   isAudioFilter,
   pcmByteOffset,
 } from "../src/shared/audioFilters";
@@ -103,12 +102,4 @@ describe("the filter list", () => {
       if (name !== "off") expect(AUDIO_FILTERS[name].af).toEndWith("alimiter=limit=0.9:level=false");
     }
   });
-});
-
-test("the bot's voice uses a filter's speech chain when it has one, else the music chain", () => {
-  expect(buildSpeechChain("army")).toBe(AUDIO_FILTERS.army.speechAf!);
-  expect(buildSpeechChain("army")).not.toBe(AUDIO_FILTERS.army.af);
-  expect(buildSpeechChain("army")).toEndWith("alimiter=limit=0.9:level=false");
-  expect(buildSpeechChain("demon")).toBe(AUDIO_FILTERS.demon.af);
-  expect(buildSpeechChain("off")).toBeNull();
 });

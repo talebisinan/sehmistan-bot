@@ -58,47 +58,53 @@ export function numberToTurkish(digits: string): string {
   ].filter(Boolean).join(" ");
 }
 
-/** One word as a list of beats (morae), plus which beat is stressed. */
-function wordToBeats(word: string): { beats: string[]; stress: number } {
-  const beats: string[] = [];
-  let stress = 0;
+interface Beat {
+  kana: string;
+  /** Carries a vowel of the word itself, so it's a syllable's core. */
+  core: boolean;
+}
+
+/** One word as a list of beats (morae). */
+function wordToBeats(word: string): Beat[] {
+  const beats: Beat[] = [];
   let lastVowel = -1;
-  const addVowel = (kana: string, vowel: number) => {
-    beats.push(kana);
-    lastVowel = vowel;
-    // Turkish normally stresses the last syllable, so the last vowel wins.
-    stress = beats.length - 1;
-  };
+  const isVowel = (char: string) => char !== "" && VOWELS.includes(char);
+  const add = (kana: string, core = false) => beats.push({ kana, core });
 
   for (let i = 0; i < word.length; i++) {
     const letter = word[i]!;
     const next = word[i + 1] ?? "";
-    const isVowel = (char: string) => char !== "" && VOWELS.includes(char);
 
     if (letter === "ğ") {
       // Silent between vowels, otherwise it draws out the vowel before it.
-      if (lastVowel >= 0 && !isVowel(next)) beats.push("アイウエオウオ"[lastVowel]!);
+      if (lastVowel >= 0 && !isVowel(next)) add("アイウエオウオ"[lastVowel]!);
     } else if (isVowel(letter)) {
-      addVowel(ROWS[""]![VOWELS.indexOf(letter)]!, VOWELS.indexOf(letter));
+      lastVowel = VOWELS.indexOf(letter);
+      add(ROWS[""]![lastVowel]!, true);
     } else if (ROWS[letter]) {
       if (isVowel(next)) {
-        addVowel(ROWS[letter][VOWELS.indexOf(next)]!, VOWELS.indexOf(next));
+        lastVowel = VOWELS.indexOf(next);
+        add(ROWS[letter][lastVowel]!, true);
         i++;
       } else if (next === letter) {
         // Double consonant: a held beat, or ン for m and n.
-        beats.push(letter === "m" || letter === "n" ? "ン" : "ッ");
+        add(letter === "m" || letter === "n" ? "ン" : "ッ");
       } else if (letter === "m" && (next === "b" || next === "p")) {
-        beats.push("ン");
+        add("ン");
       } else {
-        beats.push(CODA[letter] ?? ROWS[letter][2]);
+        add(CODA[letter] ?? ROWS[letter][2]);
       }
     }
   }
-  return { beats, stress };
+  return beats;
 }
 
-/** Returns "" when there's nothing to pronounce. */
-export function turkishToKana(text: string): string {
+interface Clause {
+  words: Beat[][];
+  question: boolean;
+}
+
+function toClauses(text: string): Clause[] {
   const normalized = text
     .replace(/\d+/g, (digits) => ` ${numberToTurkish(digits)} `)
     .toLocaleLowerCase("tr")
@@ -108,15 +114,60 @@ export function turkishToKana(text: string): string {
     .replace(/[jrqw]/g, (letter) => SAME_AS[letter]!)
     .replace(/['’]/g, "");
 
-  const clauses = normalized.match(/[^,;:.…!?\n]+[,;:.…!?\n]*/g) ?? [];
-  return clauses
-    .map((clause) => {
-      const phrases = (clause.match(/[a-zçğöşü]+/g) ?? []).flatMap((word) => {
-        const { beats, stress } = wordToBeats(word);
-        return beats.length > 0 ? [beats.map((beat, i) => (i === stress ? `${beat}'` : beat)).join("")] : [];
+  return (normalized.match(/[^,;:.…!?\n]+[,;:.…!?\n]*/g) ?? [])
+    .map((clause) => ({
+      words: (clause.match(/[a-zçğöşü]+/g) ?? []).map(wordToBeats).filter((beats) => beats.length > 0),
+      question: clause.includes("?"),
+    }))
+    .filter((clause) => clause.words.length > 0);
+}
+
+/** For talking, in exact-pronunciation notation; "" when there's nothing to pronounce. */
+export function turkishToKana(text: string): string {
+  return toClauses(text)
+    .map(({ words, question }) => {
+      const phrases = words.map((beats) => {
+        // Turkish normally stresses the last syllable.
+        const stress = Math.max(0, beats.findLastIndex((beat) => beat.core));
+        return beats.map(({ kana }, i) => (i === stress ? `${kana}'` : kana)).join("");
       });
-      return phrases.length > 0 ? phrases.join("/") + (clause.includes("?") ? "？" : "") : "";
+      return phrases.join("/") + (question ? "？" : "");
     })
-    .filter(Boolean)
     .join("、");
+}
+
+/** A syllable for singing: the part that's held, and quick sounds around it. */
+export interface Syllable {
+  before: string[];
+  core: string;
+  after: string[];
+  endsWord: boolean;
+  endsClause: boolean;
+}
+
+/** For singing: every syllable in order. */
+export function turkishToSyllables(text: string): Syllable[] {
+  return toClauses(text).flatMap(({ words }) => {
+    const sung = words.flatMap((beats) => {
+      const syllables: Syllable[] = [];
+      let before: string[] = [];
+      for (const beat of beats) {
+        // The singing engine doesn't know フュ ("fü"); ヒュ is the closest it has.
+        const kana = beat.kana.replace("_", "").replace("フュ", "ヒュ");
+        if (beat.core) {
+          syllables.push({ before, core: kana, after: [], endsWord: false, endsClause: false });
+          before = [];
+        } else if (syllables.length > 0) syllables.at(-1)!.after.push(kana);
+        else before.push(kana);
+      }
+      // Vowelless words ("hmm") have no core: hold their last sound.
+      if (syllables.length === 0) {
+        syllables.push({ before: before.slice(0, -1), core: before.at(-1)!, after: [], endsWord: false, endsClause: false });
+      }
+      syllables.at(-1)!.endsWord = true;
+      return syllables;
+    });
+    if (sung.length > 0) sung.at(-1)!.endsClause = true;
+    return sung;
+  });
 }
