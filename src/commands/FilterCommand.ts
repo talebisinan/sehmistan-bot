@@ -3,7 +3,7 @@ import type { CommandContext, SlashCommand } from "../core/SlashCommand";
 import type { VoiceGuard } from "../services/VoiceGuard";
 import { AUDIO_FILTER_NAMES, AUDIO_FILTERS, type AudioFilter } from "../shared/audioFilters";
 
-/** `/filter <effect>` — bass boost, nightcore, vaporwave, 8D, or off. */
+/** `/filter <effect>` — one of the effects in AUDIO_FILTERS, or off. */
 export class FilterCommand implements SlashCommand {
   readonly data = new SlashCommandBuilder()
     .setName("filter")

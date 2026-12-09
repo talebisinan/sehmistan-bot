@@ -1,39 +1,160 @@
 /** ffmpeg audio filters for `/filter`. Kept free of runtime logic so it's testable. */
 
-export type AudioFilter = "off" | "bassboost" | "nightcore" | "vaporwave" | "8d";
+export type AudioFilter =
+  | "off"
+  | "bassboost"
+  | "earthquake"
+  | "nightcore"
+  | "chipmunk"
+  | "turbo"
+  | "vaporwave"
+  | "demon"
+  | "8d"
+  | "helicopter"
+  | "drunk"
+  | "underwater"
+  | "cave"
+  | "robot"
+  | "phone"
+  | "deepfried"
+  | "karaoke";
 
 interface AudioFilterSpec {
   label: string;
+  /** One line for the panel's picker. */
+  description: string;
   /** ffmpeg `-af` chain, or null for no filtering. */
   af: string | null;
   /**
-   * Playback speed relative to the original. Filters that resample (nightcore,
-   * vaporwave) change it, so the playback position has to be scaled.
+   * Playback speed relative to the original. Filters that change the tempo
+   * have to declare it, so the playback position can be scaled.
    */
   speed: number;
 }
 
+/**
+ * Wraps an effect so it can be pushed hard safely: float samples in a known
+ * rate and layout going in (no clipping between steps, mono sources work), and
+ * a limiter coming out, so extreme settings don't turn into extreme volume.
+ */
+function effect(...steps: string[]): string {
+  return [
+    "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo",
+    ...steps,
+    "aresample=48000",
+    "alimiter=limit=0.9:level=false",
+  ].join(",");
+}
+
+/** Plays samples faster or slower, changing pitch and tempo together. */
+const resample = (factor: number) => `asetrate=${Math.round(48_000 * factor)},aresample=48000`;
+
+/** About ±3% pitch at 2 Hz, the most one slow `vibrato` can do; stack it for more. */
+const WOBBLE = "vibrato=f=2:d=1";
+
 export const AUDIO_FILTERS: Record<AudioFilter, AudioFilterSpec> = {
-  off: { label: "Off", af: null, speed: 1 },
+  off: { label: "Off", description: "The song as it is", af: null, speed: 1 },
   bassboost: {
     label: "🔊 Bass boost",
-    af: "bass=g=10:f=110:w=0.6,alimiter=limit=0.95",
+    description: "Way too much bass",
+    af: effect("volume=0.5", "bass=g=18:f=100:w=0.7"),
     speed: 1,
   },
-  // Pitch + tempo up together, like the original nightcore edits.
+  earthquake: {
+    label: "🌋 Earthquake",
+    description: "Only the bass survives, distorted",
+    af: effect("volume=0.5", "bass=g=28:f=70:w=0.9", "lowpass=f=2500", "asoftclip=type=tanh", "volume=0.8"),
+    speed: 1,
+  },
   nightcore: {
     label: "🌸 Nightcore",
-    af: "aresample=48000,asetrate=60000,aresample=48000",
-    speed: 1.25,
+    description: "Much faster and higher",
+    af: effect(resample(1.35), "treble=g=3"),
+    speed: 1.35,
   },
-  // Slowed down, pitched down, with a little echo.
+  chipmunk: {
+    label: "🐿️ Chipmunk",
+    description: "Squeaky voices, normal speed",
+    af: effect(resample(1.7), `atempo=${1 / 1.7}`),
+    speed: 1,
+  },
+  turbo: {
+    label: "⏩ Turbo",
+    description: "Nearly double speed, normal pitch",
+    af: effect("atempo=1.75"),
+    speed: 1.75,
+  },
   vaporwave: {
     label: "🌴 Vaporwave",
-    af: "aresample=48000,asetrate=38400,aresample=48000,aecho=0.8:0.85:60:0.25",
-    speed: 0.8,
+    description: "Very slow, deep and echoing",
+    af: effect(resample(0.7), "aecho=0.8:0.8:90|180:0.4|0.25"),
+    speed: 0.7,
   },
-  // Sound slowly circling around your head (best with headphones).
-  "8d": { label: "🎧 8D", af: "apulsator=hz=0.125", speed: 1 },
+  demon: {
+    label: "😈 Demon",
+    description: "Voices from hell, normal speed",
+    af: effect(resample(0.6), `atempo=${1 / 0.6}`, "bass=g=6", "aecho=0.8:0.7:40:0.35"),
+    speed: 1,
+  },
+  // Best with headphones.
+  "8d": {
+    label: "🎧 8D",
+    description: "Spins around your head, fast",
+    af: effect("apulsator=mode=sine:hz=0.3:amount=1", "aecho=0.8:0.6:35:0.25", "volume=2.8"),
+    speed: 1,
+  },
+  helicopter: {
+    label: "🚁 Helicopter",
+    description: "Chopped up by rotor blades",
+    af: effect("tremolo=f=11:d=0.95", "volume=1.4"),
+    speed: 1,
+  },
+  drunk: {
+    label: "🥴 Drunk",
+    description: "Wobbly and seasick",
+    af: effect(WOBBLE, WOBBLE, WOBBLE, "aphaser=speed=0.4:decay=0.6", "volume=2.5"),
+    speed: 1,
+  },
+  underwater: {
+    label: "🌊 Underwater",
+    description: "Heard from the bottom of a pool",
+    af: effect("lowpass=f=350", "lowpass=f=500", WOBBLE, "aecho=0.8:0.7:70:0.4", "volume=2"),
+    speed: 1,
+  },
+  cave: {
+    label: "🦇 Cave",
+    description: "Huge echoes",
+    af: effect("aecho=0.7:0.7:250|500|900:0.55|0.4|0.3"),
+    speed: 1,
+  },
+  robot: {
+    label: "🤖 Robot",
+    description: "Flat metallic voices",
+    af: effect(
+      "afftfilt=real='hypot(re,im)*sin(0)':imag='hypot(re,im)*cos(0)':win_size=512:overlap=0.75",
+      "volume=4",
+    ),
+    speed: 1,
+  },
+  phone: {
+    label: "📞 Phone",
+    description: "Hold music on a terrible line",
+    af: effect("highpass=f=600", "highpass=f=600", "lowpass=f=2600", "acrusher=bits=7:mix=0.5:samples=4", "volume=1.8"),
+    speed: 1,
+  },
+  deepfried: {
+    label: "🍟 Deep fried",
+    description: "Crushed and distorted like a bad meme",
+    af: effect("bass=g=12:f=110", "treble=g=8", "volume=4", "acrusher=bits=5:mix=0.7:samples=6", "asoftclip=type=hard", "volume=0.3"),
+    speed: 1,
+  },
+  // Cancels what's identical in both channels, which is usually the vocals.
+  karaoke: {
+    label: "🎤 Karaoke",
+    description: "Removes most vocals (you sing)",
+    af: effect("pan=stereo|c0=c0-0.95*c1|c1=c1-0.95*c0", "bass=g=6:f=120", "volume=1.5"),
+    speed: 1,
+  },
 };
 
 export const AUDIO_FILTER_NAMES = Object.keys(AUDIO_FILTERS) as AudioFilter[];

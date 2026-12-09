@@ -3,6 +3,7 @@ import { MusicService, buildFfmpegArgs } from "../src/services/MusicService";
 import type { PlayableTrackResolver } from "../src/services/PlayableTrackResolver";
 import type { YtdlpService } from "../src/services/YtdlpService";
 import {
+  AUDIO_FILTERS,
   AUDIO_FILTER_NAMES,
   buildFilterChain,
   isAudioFilter,
@@ -15,7 +16,7 @@ describe("buildFilterChain", () => {
   });
 
   test("seeks with atrim before the effect", () => {
-    expect(buildFilterChain("8d", 30)).toBe("atrim=start=30,asetpts=PTS-STARTPTS,apulsator=hz=0.125");
+    expect(buildFilterChain("8d", 30)).toStartWith("atrim=start=30,asetpts=PTS-STARTPTS,aformat=");
   });
 
   test("every filter but off has a chain", () => {
@@ -85,5 +86,20 @@ describe("MusicService filters", () => {
     await expect(music.play({} as never, "x")).rejects.toThrow("quiz running");
     music.unlock();
     expect(music.isLocked()).toBe(false);
+  });
+});
+
+describe("the filter list", () => {
+  test("fits Discord's 25 choices and has a description for each", () => {
+    expect(AUDIO_FILTER_NAMES.length).toBeLessThanOrEqual(25);
+    for (const name of AUDIO_FILTER_NAMES) {
+      expect(AUDIO_FILTERS[name].description.length).toBeWithin(1, 101);
+    }
+  });
+
+  test("every effect ends in the limiter, however extreme it is", () => {
+    for (const name of AUDIO_FILTER_NAMES) {
+      if (name !== "off") expect(AUDIO_FILTERS[name].af).toEndWith("alimiter=limit=0.9:level=false");
+    }
   });
 });

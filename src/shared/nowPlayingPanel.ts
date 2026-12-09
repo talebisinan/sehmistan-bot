@@ -116,6 +116,7 @@ export function renderPanel(music: MusicService, state: PanelState = "active") {
       .addOptions(
         AUDIO_FILTER_NAMES.map((name) => ({
           label: AUDIO_FILTERS[name].label,
+          description: AUDIO_FILTERS[name].description,
           value: name,
           default: name === music.getFilter(),
         })),
