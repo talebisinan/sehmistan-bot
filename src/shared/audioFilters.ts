@@ -17,6 +17,7 @@ export type AudioFilter =
   | "robot"
   | "phone"
   | "deepfried"
+  | "soviet"
   | "karaoke";
 
 interface AudioFilterSpec {
@@ -147,6 +148,26 @@ export const AUDIO_FILTERS: Record<AudioFilter, AudioFilterSpec> = {
     description: "Crushed and distorted like a bad meme",
     af: effect("bass=g=12:f=110", "treble=g=8", "volume=4", "acrusher=bits=5:mix=0.7:samples=6", "asoftclip=type=hard", "volume=0.3"),
     speed: 1,
+  },
+  // A state-radio broadcast over loudspeakers on a huge square: the song slowed
+  // to a march, doubled an octave down and thickened into a male choir, then
+  // squeezed through an old mono speaker with echo, hiss and crackle.
+  soviet: {
+    label: "☭ Soviet",
+    description: "Red Army choir on a crackly loudspeaker",
+    af: effect(
+      resample(0.92),
+      `asplit[song][low];[low]${resample(0.5)},atempo=2,volume=1.1[choir];[song][choir]amix=inputs=2:duration=first:normalize=0`,
+      "chorus=0.6:0.9:45|60|75:0.45|0.4|0.35:0.3|0.4|0.25:2|2.3|1.5",
+      "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1",
+      "highpass=f=150",
+      "lowpass=f=3200",
+      "volume=1.5",
+      "asoftclip=type=tanh",
+      "aecho=0.8:0.75:140|290|480:0.4|0.3|0.2",
+      "aeval='val(ch)+0.012*(random(0)-0.5)+0.35*(random(1)-0.5)*gt(random(2),0.9998)':c=same",
+    ),
+    speed: 0.92,
   },
   // Cancels what's identical in both channels, which is usually the vocals.
   karaoke: {

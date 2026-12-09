@@ -7,7 +7,7 @@ A Discord music and voice utility bot powered by `discord.js`, `yt-dlp`, `ffmpeg
 - Play YouTube songs and playlists
 - Search YouTube with a dropdown picker
 - Queue, skip, stop, seek, and radio-style queue expansion
-- A live `/np` panel with playback buttons, and 16 over-the-top audio filters (bass boost, earthquake, nightcore, chipmunk, demon, 8D, drunk, deep fried…)
+- A live `/np` panel with playback buttons, and 17 over-the-top audio filters (Soviet loudspeaker, bass boost, earthquake, nightcore, chipmunk, demon, 8D, drunk, deep fried…)
 - Join sounds: everyone can pick a short YouTube clip the bot plays when they join voice
 - `/quiz`: a guess-the-song game with multiple-choice buttons, from a playlist or a theme
 - Voice moderation helpers: `/bam`, `/bambam`, `/takewalk`, `/lottery`
