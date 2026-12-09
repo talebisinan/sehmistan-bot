@@ -27,7 +27,10 @@ function loadConfig() {
   // Join sounds and other saved state. /app/data in Docker (a named volume).
   const dataDir = process.env.DATA_DIR?.trim() || "./data";
 
-  return { token, clientId, guildIds, dataDir };
+  // Speech engine for /say: a folder with Piper and voice.onnx (set in the Docker image).
+  const piperDir = process.env.PIPER_DIR?.trim() || null;
+
+  return { token, clientId, guildIds, dataDir, piperDir };
 }
 
 export const config = loadConfig();

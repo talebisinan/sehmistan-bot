@@ -1,6 +1,6 @@
-import { getVoiceConnection } from "@discordjs/voice";
-import { PermissionsBitField, type VoiceBasedChannel, type VoiceState } from "discord.js";
+import type { VoiceBasedChannel, VoiceState } from "discord.js";
 import { sleep } from "../shared/format";
+import { clipAccess } from "./clipAccess";
 import type { JoinSoundStore } from "./JoinSoundStore";
 import type { MusicServiceRegistry } from "./MusicServiceRegistry";
 
@@ -52,41 +52,16 @@ export class JoinSoundService {
     if (!pcm) return "none";
 
     const music = this.registry.forGuild(channel.guild.id);
-    if (!this.canPlayIn(channel)) return "busy";
-
-    if (!this.canJoinAndSpeak(channel)) return "no-permission";
+    const access = clipAccess(this.registry, channel);
+    if (access !== "ok") return access;
 
     await sleep(this.delayMs);
     // They may have left already, or the bot got busy meanwhile.
-    if (!channel.members.has(userId) || !this.canPlayIn(channel)) return "busy";
+    if (!channel.members.has(userId) || clipAccess(this.registry, channel) !== "ok") return "busy";
 
     const joining = music.getVoiceChannelId() === null;
     onPlay();
     await music.playClip(channel, pcm, { leaveAfter: joining });
     return "played";
-  }
-
-  /**
-   * Whether Discord will let the bot in and hear it. Without View Channel (a
-   * private channel), or in a full one, a join request is silently ignored and
-   * would only fail after the 45 s connection timeout.
-   */
-  private canJoinAndSpeak(channel: VoiceBasedChannel): boolean {
-    // Already in this channel: nothing to join.
-    if (this.registry.forGuild(channel.guild.id).getVoiceChannelId() === channel.id) return true;
-    const me = channel.guild.members.me;
-    const permissions = me ? channel.permissionsFor(me) : null;
-    if (!channel.joinable || !permissions?.has(PermissionsBitField.Flags.Speak)) return false;
-    return !channel.full || permissions.has(PermissionsBitField.Flags.MoveMembers);
-  }
-
-  private canPlayIn(channel: VoiceBasedChannel): boolean {
-    const music = this.registry.forGuild(channel.guild.id);
-    // A quiz owns the voice connection.
-    if (music.isLocked()) return false;
-    const botChannel = music.getVoiceChannelId();
-    if (botChannel) return botChannel === channel.id;
-    // Not in voice for music, but connected for something else (a /takewalk).
-    return !getVoiceConnection(channel.guild.id);
   }
 }

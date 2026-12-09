@@ -116,7 +116,7 @@ export function buildFfmpegArgs(
 }
 
 /** Longest a {@link MusicService.playClip} clip may run before it's cut off. */
-const MAX_CLIP_MS = 30_000;
+const MAX_CLIP_MS = 45_000;
 
 /**
  * Waits until the PassThrough has at least INITIAL_BUFFER_BYTES of data

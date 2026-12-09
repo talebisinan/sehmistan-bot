@@ -19,6 +19,7 @@ import { ClipExtractor } from "./services/ClipExtractor";
 import { JoinSoundStore } from "./services/JoinSoundStore";
 import { JoinSoundService } from "./services/JoinSoundService";
 import { QuizService } from "./services/QuizService";
+import { SpeechService } from "./services/SpeechService";
 import { cleanupStaleTempFiles } from "./services/MusicService";
 
 // Commands
@@ -90,6 +91,7 @@ const clipExtractor = new ClipExtractor(ytdlpService);
 const joinSoundStore = new JoinSoundStore(config.dataDir);
 const joinSoundService = new JoinSoundService(joinSoundStore, musicRegistry);
 const quizService = new QuizService(musicRegistry, ytdlpService, clipExtractor);
+const speechService = new SpeechService(musicRegistry, config.piperDir);
 
 const commands: SlashCommand[] = [
   new PlayCommand(voiceGuard),
@@ -108,7 +110,7 @@ const commands: SlashCommand[] = [
   new RadioCommand(voiceGuard),
   new KufurCommand(),
   new CleanCommand(),
-  new SayCommand(),
+  new SayCommand(speechService),
   new BamCommand(voiceGuard, disconnectService),
   new BamBamCommand(voiceGuard, disconnectService),
   new TakeWalkCommand(voiceGuard, walkService),
