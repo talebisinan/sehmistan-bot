@@ -2,7 +2,7 @@ import { spawn } from "child_process";
 import { existsSync } from "fs";
 import { join } from "path";
 import type { VoiceBasedChannel } from "discord.js";
-import { buildFilterChain, PCM_BYTES_PER_SEC, PCM_OUTPUT_ARGS, type AudioFilter } from "../shared/audioFilters";
+import { buildSpeechChain, PCM_BYTES_PER_SEC, PCM_OUTPUT_ARGS, type AudioFilter } from "../shared/audioFilters";
 import { clipAccess } from "./clipAccess";
 import type { MusicServiceRegistry } from "./MusicServiceRegistry";
 import type { VoicevoxClient } from "./VoicevoxClient";
@@ -80,7 +80,7 @@ export class SpeechService {
       const piper = spawn(join(dir, "piper"), ["--model", join(dir, "voice.onnx"), "--output-raw", "--quiet"], {
         stdio: ["pipe", "pipe", "pipe"],
       });
-      const chain = buildFilterChain(effect);
+      const chain = buildSpeechChain(effect);
       const ffmpeg = spawn(
         "ffmpeg",
         [
