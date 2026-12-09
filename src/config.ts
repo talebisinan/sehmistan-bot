@@ -30,7 +30,10 @@ function loadConfig() {
   // Speech engine for /say: a folder with Piper and voice.onnx (set in the Docker image).
   const piperDir = process.env.PIPER_DIR?.trim() || null;
 
-  return { token, clientId, guildIds, dataDir, piperDir };
+  // VOICEVOX engine for the anime girl voice in /say (its own container in docker-compose.yml).
+  const voicevoxUrl = process.env.VOICEVOX_URL?.trim().replace(/\/+$/, "") || null;
+
+  return { token, clientId, guildIds, dataDir, piperDir, voicevoxUrl };
 }
 
 export const config = loadConfig();

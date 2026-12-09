@@ -2,9 +2,10 @@ import { spawn } from "child_process";
 import { existsSync } from "fs";
 import { join } from "path";
 import type { VoiceBasedChannel } from "discord.js";
-import { buildSpeechChain, PCM_BYTES_PER_SEC, PCM_OUTPUT_ARGS, type AudioFilter } from "../shared/audioFilters";
+import { buildFilterChain, PCM_BYTES_PER_SEC, PCM_OUTPUT_ARGS, type AudioFilter } from "../shared/audioFilters";
 import { clipAccess } from "./clipAccess";
 import type { MusicServiceRegistry } from "./MusicServiceRegistry";
+import type { VoicevoxClient } from "./VoicevoxClient";
 
 const SYNTH_TIMEOUT_MS = 30_000;
 /** Hard stop for very slow readings; the text length limit normally keeps speech shorter. */
@@ -26,6 +27,7 @@ export class SpeechService {
   constructor(
     private readonly registry: MusicServiceRegistry,
     private readonly piperDir: string | null,
+    private readonly voicevox: VoicevoxClient | null = null,
   ) {}
 
   isAvailable(): boolean {
@@ -57,8 +59,19 @@ export class SpeechService {
     }
   }
 
-  /** `text` as raw 48 kHz stereo PCM with `effect` applied. */
-  synthesize(text: string, effect: AudioFilter): Promise<Buffer> {
+  /**
+   * `text` as raw 48 kHz stereo PCM with `effect` applied. The anime girl is
+   * her own voice, not an effect: no filter turns a man into one.
+   */
+  async synthesize(text: string, effect: AudioFilter): Promise<Buffer> {
+    if (effect === "anime" && this.voicevox) {
+      const pcm = await this.voicevox.synthesize(text);
+      return pcm.subarray(0, MAX_SPEECH_SEC * PCM_BYTES_PER_SEC);
+    }
+    return this.synthesizeWithPiper(text, effect);
+  }
+
+  private synthesizeWithPiper(text: string, effect: AudioFilter): Promise<Buffer> {
     const dir = this.piperDir;
     if (!dir) return Promise.reject(new Error("No speech engine is installed"));
 
@@ -67,7 +80,7 @@ export class SpeechService {
       const piper = spawn(join(dir, "piper"), ["--model", join(dir, "voice.onnx"), "--output-raw", "--quiet"], {
         stdio: ["pipe", "pipe", "pipe"],
       });
-      const chain = buildSpeechChain(effect);
+      const chain = buildFilterChain(effect);
       const ffmpeg = spawn(
         "ffmpeg",
         [

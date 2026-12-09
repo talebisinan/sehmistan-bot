@@ -11,6 +11,7 @@ A Discord music and voice utility bot powered by `discord.js`, `yt-dlp`, `ffmpeg
 - Join sounds: everyone can pick a short YouTube clip the bot plays when they join voice
 - `/quiz`: a guess-the-song game with multiple-choice buttons, from a playlist or a theme
 - A Turkish voice: `/say` also speaks out loud, as a demon or with any other `/filter` effect. Speech is generated locally, so the text is never sent to a speech service
+- An anime girl voice in `/say`, by [VOICEVOX](https://voicevox.hiroshiba.jp) (VOICEVOX:春日部つむぎ), speaking Turkish with a Japanese accent
 - Voice moderation helpers: `/bam`, `/bambam`, `/takewalk`, `/lottery`
 - Utility commands: `/help`, `/perms`, `/clean`, `/say`, `/kufur`
 
@@ -44,6 +45,7 @@ cp .env.example .env
 | `YTDLP_AUTO_UPDATE` | no | `true` runs `yt-dlp -U` at startup and every 24h (on by default in the Docker image) |
 | `DATA_DIR` | no | Where join sounds are saved (default `./data`). In Docker this is `/app/data`, kept in the `bot-data` volume |
 | `PIPER_DIR` | no | Folder with the [Piper](https://github.com/rhasspy/piper) speech engine and a `voice.onnx`, for `/say` out loud (built into the Docker image; without it `/say` is text only) |
+| `VOICEVOX_URL` | no | A [VOICEVOX](https://voicevox.hiroshiba.jp) engine for the anime girl voice of `/say` (docker-compose runs one; without it that voice falls back to a pitch effect) |
 
 `.env` is git-ignored and excluded from the Docker image.
 

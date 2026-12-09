@@ -1,5 +1,6 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from "discord.js";
 import type { CommandContext, SlashCommand } from "../core/SlashCommand";
+import { VOICEVOX_CREDIT } from "../services/VoicevoxClient";
 import { EMBED_COLOR } from "../shared/constants";
 
 /** `/help` — list all available commands. */
@@ -54,7 +55,7 @@ export class HelpCommand implements SlashCommand {
         },
       )
       .setFooter({
-        text: "Tip: /radio with no argument seeds from whatever is currently playing.",
+        text: `Tip: /radio with no argument seeds from whatever is currently playing.\nAnime girl voice in /say: ${VOICEVOX_CREDIT}`,
       });
 
     await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
