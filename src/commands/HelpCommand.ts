@@ -16,9 +16,9 @@ export class HelpCommand implements SlashCommand {
         {
           name: "🎶 Playback",
           value: [
-            "`/p <query>` — Play a song by name or YouTube URL",
-            "`/pl <query>` — Search YouTube and pick from 5 results",
-            "`/radio [query]` — Start a YouTube radio mix (seeds from current song if no query given)",
+            "`/p <query> [filter]` — Play a song by name or YouTube URL",
+            "`/pl <query> [filter]` — Search YouTube and pick from 5 results",
+            "`/radio [query] [filter]` — Start a YouTube radio mix (seeds from current song if no query given)",
             "`/s` — Skip the current song",
             "`/pause` / `/resume` — Pause or resume the current song",
             "`/stop` — Stop playback and clear the entire queue",

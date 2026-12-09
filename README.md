@@ -112,9 +112,9 @@ CI (`.github/workflows/ci.yml`) runs both plus a Docker build on every push to `
 
 | Command | Description |
 |---|---|
-| `/p <query>` | Play a YouTube search result, URL, or playlist URL |
-| `/pl <query>` | Search YouTube and choose from a dropdown |
-| `/radio [query]` | Queue related tracks from the current song or query |
+| `/p <query> [filter]` | Play a YouTube search result, URL, or playlist URL |
+| `/pl <query> [filter]` | Search YouTube and choose from a dropdown |
+| `/radio [query] [filter]` | Queue related tracks from the current song or query |
 | `/q` | Show the queue, with a dropdown to jump to any song |
 | `/np` | Show the current song with a progress bar |
 | `/pause` / `/resume` | Pause or resume playback |

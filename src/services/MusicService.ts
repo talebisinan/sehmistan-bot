@@ -41,6 +41,8 @@ export interface QueueItem {
   requestedBy: string;
   duration?: string;
   durationSec?: number;
+  /** This song's own effect; without one it follows `/filter`. */
+  filter?: AudioFilter;
 }
 
 export type LoopMode = "off" | "track" | "queue";
@@ -220,16 +222,17 @@ export class MusicService {
     channel: VoiceBasedChannel,
     urlOrQuery: string,
     requestedBy: string = "Unknown",
+    filter?: AudioFilter,
   ): Promise<{ title: string; duration?: string; queued: number }> {
     this.assertUnlocked();
     const collection = await this.resolver.resolveCollection(urlOrQuery);
     if (collection) {
-      return this.playCollection(channel, collection, requestedBy);
+      return this.playCollection(channel, collection, requestedBy, filter);
     }
 
     const { url, title, durationSec = 0 } = await this.resolveTrack(urlOrQuery);
     this.assertUnlocked();
-    const item = this.createQueueItem(url, title, durationSec, requestedBy);
+    const item = this.createQueueItem(url, title, durationSec, requestedBy, filter);
     this.queue.push(item);
     this.notifyChange();
     await this.ensurePlayback(channel);
@@ -240,6 +243,7 @@ export class MusicService {
     channel: VoiceBasedChannel,
     queryOrUrl: string | null,
     requestedBy: string,
+    filter?: AudioFilter,
   ): Promise<{
     seedTitle: string;
     queued: number;
@@ -279,7 +283,7 @@ export class MusicService {
       throw new Error("Radio returned no tracks. Try a different song.");
 
     const queueItems = filtered.map((t) =>
-      this.createQueueItem(t.url, t.title, t.durationSec, requestedBy),
+      this.createQueueItem(t.url, t.title, t.durationSec, requestedBy, filter),
     );
 
     this.assertUnlocked();
@@ -306,6 +310,7 @@ export class MusicService {
     channel: VoiceBasedChannel,
     collection: PlayableCollection,
     requestedBy: string,
+    filter?: AudioFilter,
   ): Promise<{ title: string; duration?: string; queued: number }> {
     if (collection.tracks.length === 0)
       throw new Error("Playlist is empty or unavailable");
@@ -318,6 +323,7 @@ export class MusicService {
           track.title,
           track.durationSec,
           requestedBy,
+          filter,
         ),
       );
     }
@@ -509,6 +515,7 @@ export class MusicService {
     title: string,
     durationSec: number,
     requestedBy: string,
+    filter?: AudioFilter,
   ): QueueItem {
     return {
       url,
@@ -516,6 +523,7 @@ export class MusicService {
       requestedBy,
       duration: durationSec > 0 ? formatDuration(durationSec) : undefined,
       durationSec,
+      filter,
     };
   }
 
@@ -633,6 +641,7 @@ export class MusicService {
     }
 
     const item = this.queue.shift()!;
+    const filter = item.filter ?? this.filter;
 
     try {
       console.log(`🎵 Loading: ${item.title}`);
@@ -655,8 +664,8 @@ export class MusicService {
         // The prefetch is unfiltered PCM; with a filter on, run it through
         // ffmpeg. The byte offset above already did the seek.
         let audio: Readable = fileStream;
-        if (this.filter !== "off") {
-          const ffmpeg = spawn("ffmpeg", buildFfmpegArgs(0, "pipe:1", this.filter, true), {
+        if (filter !== "off") {
+          const ffmpeg = spawn("ffmpeg", buildFfmpegArgs(0, "pipe:1", filter, true), {
             stdio: ["pipe", "pipe", "ignore"],
           });
           this.ffmpegProcess = ffmpeg;
@@ -674,7 +683,7 @@ export class MusicService {
         this.currentSong = item;
         this.currentResource = resource;
         this.currentOffsetSec = seekSeconds;
-        this.currentSpeed = AUDIO_FILTERS[this.filter].speed;
+        this.currentSpeed = AUDIO_FILTERS[filter].speed;
         this.playAttempts.delete(item.url);
         this.player!.play(resource);
         this.isPlaying = true;
@@ -688,7 +697,7 @@ export class MusicService {
         });
         this.ytdlpProcess = ytdlp;
 
-        const ffmpeg = spawn("ffmpeg", buildFfmpegArgs(seekSeconds, "pipe:1", this.filter), {
+        const ffmpeg = spawn("ffmpeg", buildFfmpegArgs(seekSeconds, "pipe:1", filter), {
           stdio: ["pipe", "pipe", "pipe"],
         });
         this.ffmpegProcess = ffmpeg;
@@ -755,7 +764,7 @@ export class MusicService {
         this.currentSong = item;
         this.currentResource = resource;
         this.currentOffsetSec = seekSeconds;
-        this.currentSpeed = AUDIO_FILTERS[this.filter].speed;
+        this.currentSpeed = AUDIO_FILTERS[filter].speed;
         this.playAttempts.delete(item.url);
         this.player!.play(resource);
         this.isPlaying = true;
@@ -870,19 +879,24 @@ export class MusicService {
   }
 
   /**
-   * Sets the audio filter for this and every later song. The current song is
-   * restarted from where it is, since ffmpeg can't change filters mid-stream.
+   * Sets the audio filter for this and every later song, except queued songs
+   * that were added with their own. The current song is restarted from where it
+   * is, since ffmpeg can't change filters mid-stream.
    */
   setFilter(filter: AudioFilter): void {
-    if (filter === this.filter) return;
+    const before = this.getFilter();
+    if (filter === before && filter === this.filter) return;
     this.filter = filter;
+    // An explicit change beats the filter the current song was queued with.
+    if (this.currentSong) this.currentSong.filter = undefined;
     const position = this.getPositionSec();
-    if (position !== null && this.isPlaying) this.seek(Math.floor(position));
+    if (filter !== before && position !== null && this.isPlaying) this.seek(Math.floor(position));
     this.notifyChange();
   }
 
+  /** The filter in effect: the current song's own, or the one from `/filter`. */
   getFilter(): AudioFilter {
-    return this.filter;
+    return this.currentSong?.filter ?? this.filter;
   }
 
   /** Seconds into the current song, or null when nothing is playing. */

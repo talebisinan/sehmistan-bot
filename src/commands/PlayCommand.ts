@@ -2,9 +2,11 @@ import { EmbedBuilder, SlashCommandBuilder } from "discord.js";
 import type { CommandContext, SlashCommand } from "../core/SlashCommand";
 import type { MusicService } from "../services/MusicService";
 import type { VoiceGuard } from "../services/VoiceGuard";
+import { AUDIO_FILTERS, type AudioFilter } from "../shared/audioFilters";
 import { EMBED_COLOR } from "../shared/constants";
+import { filterOption, getFilterOption } from "../shared/filterOption";
 
-/** `/p <query>` — play a song (or playlist) from YouTube. */
+/** `/p <query> [filter]` — play a song (or playlist) from YouTube, optionally with its own effect. */
 export class PlayCommand implements SlashCommand {
   readonly data = new SlashCommandBuilder()
     .setName("p")
@@ -14,7 +16,8 @@ export class PlayCommand implements SlashCommand {
         .setName("query")
         .setDescription("Song name or YouTube URL")
         .setRequired(true),
-    );
+    )
+    .addStringOption(filterOption);
 
   constructor(private readonly voice: VoiceGuard) {}
 
@@ -26,6 +29,7 @@ export class PlayCommand implements SlashCommand {
     if (!voiceChannel) return;
 
     const query = interaction.options.getString("query", true);
+    const filter = getFilterOption(interaction);
     const requestedBy = member.user.username;
 
     await interaction.deferReply();
@@ -34,10 +38,11 @@ export class PlayCommand implements SlashCommand {
       voiceChannel,
       query,
       requestedBy,
+      filter,
     );
 
     await interaction.editReply({
-      embeds: [this.buildEmbed(music, { title, duration, queued, requestedBy })],
+      embeds: [this.buildEmbed(music, { title, duration, queued, requestedBy, filter })],
     });
   }
 
@@ -48,9 +53,10 @@ export class PlayCommand implements SlashCommand {
       duration?: string;
       queued: number;
       requestedBy: string;
+      filter?: AudioFilter;
     },
   ): EmbedBuilder {
-    const { title, duration, queued, requestedBy } = result;
+    const { title, duration, queued, requestedBy, filter } = result;
     const isPlaylist = queued > 1;
     const isNowPlaying = music.getQueueLength() === 0 && !isPlaylist;
 
@@ -78,6 +84,10 @@ export class PlayCommand implements SlashCommand {
         value: `#${music.getQueueLength() + 1}`,
         inline: true,
       });
+    }
+
+    if (filter && filter !== "off") {
+      embed.addFields({ name: "🎚️ Filter", value: AUDIO_FILTERS[filter].label, inline: true });
     }
 
     return embed;

@@ -2,10 +2,11 @@ import { EmbedBuilder, SlashCommandBuilder } from "discord.js";
 import type { CommandContext, SlashCommand } from "../core/SlashCommand";
 import type { VoiceGuard } from "../services/VoiceGuard";
 import { EMBED_COLOR } from "../shared/constants";
+import { filterOption, getFilterOption } from "../shared/filterOption";
 import { buildQueueJumpRow } from "../shared/queueJump";
 
 /**
- * `/radio [query]` — start a YouTube radio/mix seeded from a query or the
+ * `/radio [query] [filter]` — start a YouTube radio/mix seeded from a query or the
  * current song. Presents a queue-jump dropdown over the queued tracks.
  */
 export class RadioCommand implements SlashCommand {
@@ -21,7 +22,8 @@ export class RadioCommand implements SlashCommand {
           "Song name or YouTube URL to seed the radio (optional — defaults to current song)",
         )
         .setRequired(false),
-    );
+    )
+    .addStringOption(filterOption);
 
   constructor(private readonly voice: VoiceGuard) {}
 
@@ -33,6 +35,7 @@ export class RadioCommand implements SlashCommand {
     if (!voiceChannel) return;
 
     const query = interaction.options.getString("query"); // optional
+    const filter = getFilterOption(interaction);
     const requestedBy = member.user.username;
 
     await interaction.deferReply();
@@ -41,6 +44,7 @@ export class RadioCommand implements SlashCommand {
       voiceChannel,
       query,
       requestedBy,
+      filter,
     );
 
     const embed = new EmbedBuilder()

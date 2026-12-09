@@ -7,9 +7,11 @@ import {
 import type { CommandContext, SlashCommand } from "../core/SlashCommand";
 import type { VoiceGuard } from "../services/VoiceGuard";
 import { EMBED_COLOR } from "../shared/constants";
+import { filterOption, getFilterOption } from "../shared/filterOption";
+import { musicSearchId } from "../shared/musicSearch";
 
 /**
- * `/pl <query>` — search YouTube and present 5 results in a dropdown. The
+ * `/pl <query> [filter]` — search YouTube and present 5 results in a dropdown. The
  * selection is handled by {@link MusicSearchSelectHandler} via the
  * `music-search` customId.
  */
@@ -22,7 +24,8 @@ export class PlaylistSearchCommand implements SlashCommand {
         .setName("query")
         .setDescription("Song name to search for")
         .setRequired(true),
-    );
+    )
+    .addStringOption(filterOption);
 
   constructor(private readonly voice: VoiceGuard) {}
 
@@ -39,7 +42,7 @@ export class PlaylistSearchCommand implements SlashCommand {
     }
 
     const select = new StringSelectMenuBuilder()
-      .setCustomId("music-search")
+      .setCustomId(musicSearchId(getFilterOption(interaction)))
       .setPlaceholder("Pick a song...")
       .addOptions(
         results.map((result) => ({

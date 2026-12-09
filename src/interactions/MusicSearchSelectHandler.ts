@@ -4,8 +4,7 @@ import type { StringSelectHandler } from "../core/interactions";
 import type { MusicServiceRegistry } from "../services/MusicServiceRegistry";
 import type { VoiceGuard } from "../services/VoiceGuard";
 import { EMBED_COLOR } from "../shared/constants";
-
-const CUSTOM_ID = "music-search";
+import { parseMusicSearchId } from "../shared/musicSearch";
 
 /** Plays the track chosen from a `/pl` results dropdown. */
 export class MusicSearchSelectHandler implements StringSelectHandler {
@@ -15,7 +14,7 @@ export class MusicSearchSelectHandler implements StringSelectHandler {
   ) {}
 
   matches(customId: string): boolean {
-    return customId === CUSTOM_ID;
+    return parseMusicSearchId(customId) !== null;
   }
 
   async handle(interaction: StringSelectMenuInteraction): Promise<void> {
@@ -40,6 +39,7 @@ export class MusicSearchSelectHandler implements StringSelectHandler {
       voiceChannel,
       url,
       requestedBy,
+      parseMusicSearchId(interaction.customId)?.filter,
     );
     const queueLength = music.getQueueLength();
     const isNowPlaying = queueLength === 0;
