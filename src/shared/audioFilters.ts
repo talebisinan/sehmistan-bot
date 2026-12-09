@@ -6,6 +6,7 @@ export type AudioFilter =
   | "earthquake"
   | "nightcore"
   | "chipmunk"
+  | "anime"
   | "turbo"
   | "vaporwave"
   | "demon"
@@ -77,6 +78,22 @@ export const AUDIO_FILTERS: Record<AudioFilter, AudioFilterSpec> = {
     label: "🐿️ Chipmunk",
     description: "Squeaky voices, normal speed",
     af: effect(resample(1.7), `atempo=${1 / 1.7}`),
+    speed: 1,
+  },
+  // Pitch up 1.7x but the voice's character (formants) only 1.2x: a small,
+  // high voice instead of a chipmunk. Then bright, airy and a little fluttery.
+  anime: {
+    label: "🎀 Anime girl",
+    description: "High, cute and sparkly, normal speed",
+    af: effect(
+      resample(1.2),
+      `rubberband=tempo=${1 / 1.2}:pitch=1.42:formant=preserved:pitchq=quality`,
+      "highpass=f=180",
+      "treble=g=6:f=4000",
+      "vibrato=f=5.5:d=0.12",
+      "aecho=0.8:0.5:28:0.2",
+      "volume=3",
+    ),
     speed: 1,
   },
   turbo: {
