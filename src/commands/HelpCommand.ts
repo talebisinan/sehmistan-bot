@@ -38,6 +38,16 @@ export class HelpCommand implements SlashCommand {
           ].join("\n"),
         },
         {
+          name: "🎭 Games and chaos",
+          value: [
+            "`/mahkeme <kisi> <suc>` — Put someone in your voice channel on trial; the channel votes, the judge sentences",
+            "`/bomba` — Hot potato for everyone in your voice channel: whoever holds the bomb when it blows is thrown out",
+            "`/haber <haber>` — Your headline as 2000s Turkish breaking news, out loud if you're in voice",
+            "`/quiz start <songs> [rounds]` — Guess-the-song quiz from a playlist or a theme (`/quiz stop` ends it)",
+            "`/lottery` — Pick a random person from your current voice channel",
+          ].join("\n"),
+        },
+        {
           name: "🧹 Utility",
           value: [
             "`/clean [amount]` — Bulk-delete recent messages (default 10, max 100)",
@@ -45,8 +55,6 @@ export class HelpCommand implements SlashCommand {
             "`/bam` — Disconnect other apps from your current voice channel",
             "`/bambam` — Disconnect everyone from your current voice channel",
             "`/takewalk <user>` — Take someone in your voice channel on a 5-stop tour",
-            "`/lottery` — Pick a random person from your current voice channel",
-            "`/quiz start <songs> [rounds]` — Guess-the-song quiz from a playlist or a theme (`/quiz stop` ends it)",
             "`/joinsound set <url> [start] [length]` — Your own intro clip when you join voice (`remove`, `preview`)",
             "`/perms` — Show required permissions for bot commands",
             "`/kufur` — Rastgele bir Türkçe küfür söyler",

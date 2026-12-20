@@ -10,6 +10,9 @@ A Discord music and voice utility bot powered by `discord.js`, `yt-dlp`, `ffmpeg
 - A live `/np` panel with playback buttons, and 16 over-the-top audio filters (missile test, anime girl, bass boost, earthquake, nightcore, chipmunk, demon, 8D, drunk, underwater…)
 - Join sounds: everyone can pick a short YouTube clip the bot plays when they join voice
 - `/quiz`: a guess-the-song game with multiple-choice buttons, from a playlist or a theme
+- `/mahkeme`: put a friend on trial, with a demon for a judge and the voice channel as the jury
+- `/bomba`: hot potato with a ticking bomb; whoever holds it when it blows is thrown out of voice
+- `/haber`: your headline as 2000s Turkish breaking news, with a jingle and a live report from the scene by Leyla, a Turkish woman's voice by [FreyaTTS](https://github.com/freyavoiceai/FreyaTTS) that also runs locally
 - A Turkish voice: `/say` also speaks out loud, as a demon or with any other `/filter` effect. Speech is generated locally, so the text is never sent to a speech service
 - Two women's voices in `/say`, by [VOICEVOX](https://voicevox.hiroshiba.jp): an anime girl who talks (VOICEVOX:春日部つむぎ) and a "missile test" singer who turns the text into a march (VOICEVOX:波音リツ). Both have a Japanese accent
 - Voice moderation helpers: `/bam`, `/bambam`, `/takewalk`, `/lottery`
@@ -46,6 +49,7 @@ cp .env.example .env
 | `DATA_DIR` | no | Where join sounds are saved (default `./data`). In Docker this is `/app/data`, kept in the `bot-data` volume |
 | `PIPER_DIR` | no | Folder with the [Piper](https://github.com/rhasspy/piper) speech engine and a `voice.onnx`, for `/say` out loud (built into the Docker image; without it `/say` is text only) |
 | `VOICEVOX_URL` | no | A [VOICEVOX](https://voicevox.hiroshiba.jp) engine for the anime girl and missile test voices of `/say` (docker-compose runs one; without it they fall back to effects) |
+| `LEYLA_URL` | no | Leyla, the reporter of `/haber` (docker-compose builds and runs her from `leyla/`; without her the bot's own voice reads the news) |
 
 `.env` is git-ignored and excluded from the Docker image.
 
@@ -130,6 +134,9 @@ CI (`.github/workflows/ci.yml`) runs both plus a Docker build on every push to `
 | `/bambam` | Disconnect everyone from your voice channel |
 | `/takewalk` | Move a selected user through voice channels and back |
 | `/lottery` | Pick a random non-bot user from your voice channel |
+| `/mahkeme <kisi> <suc>` | Put someone in your voice channel on trial. The channel votes for 30 seconds; a conviction needs a majority and at least two guilty votes. The sentence is a walk, a kick from voice or something embarrassing |
+| `/bomba` | Hot potato for everyone in your voice channel (2–20 people), starting right away. Nobody knows how long the fuse is |
+| `/haber <haber>` | Breaking news in the current channel, and out loud if you are in voice |
 | `/perms` | Show required permissions and current permission status |
 | `/clean` | Bulk-delete recent bot messages |
 | `/say <text> <filter> [times]` | Say it in the current channel, and out loud with that `/filter` effect if you are in voice |
@@ -141,5 +148,7 @@ CI (`.github/workflows/ci.yml`) runs both plus a Docker build on every push to `
 For music playback, the bot needs `View Channel`, `Connect`, and `Speak` in the voice channel.
 
 For moderation commands like `/bam`, `/bambam`, and `/takewalk`, both the caller and bot need `Move Members` where applicable.
+
+`/mahkeme` and `/bomba` can be started by anyone in the voice channel. A trial needs the jury to agree; a bomb game includes everyone there and always throws one person out. The bot needs `Move Members` to carry out the punishment; without it, sentences are only embarrassing and the bomb only goes boom.
 
 Use `/perms` in Discord for a live permission check.

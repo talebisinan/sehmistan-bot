@@ -1,7 +1,7 @@
 import { MessageFlags, PermissionsBitField, SlashCommandBuilder } from "discord.js";
 import type { GuildMember, PermissionResolvable } from "discord.js";
 import type { CommandContext, SlashCommand } from "../core/SlashCommand";
-import type { SpeechResult, SpeechService } from "../services/SpeechService";
+import { mentionNames, SPEECH_NOTES, type SpeechService } from "../services/SpeechService";
 import { AUDIO_FILTER_NAMES, AUDIO_FILTERS, type AudioFilter } from "../shared/audioFilters";
 import { sleep } from "../shared/format";
 import { SONG_MAX_CHARS, SPEECH_MAX_CHARS, toSpeakable, truncateSpeech } from "../shared/speech";
@@ -19,13 +19,6 @@ const VOICES: AudioFilter[] = [
   SIGNATURE_VOICE,
   ...AUDIO_FILTER_NAMES.filter((name) => !["karaoke", "off", SIGNATURE_VOICE].includes(name)),
 ];
-
-const SPEECH_NOTES: Record<Exclude<SpeechResult, "spoken">, string> = {
-  busy: "🔇 Not spoken: I'm busy in another voice channel, or a quiz is running.",
-  "no-permission": "🔇 Not spoken: I can't join or speak in your voice channel.",
-  talking: "🔇 Not spoken: I was still saying the last one.",
-  unavailable: "🔇 Not spoken: no speech engine is installed here.",
-};
 
 /**
  * `/say <text> <filter> [times]` — make the bot say text in the current
@@ -131,12 +124,7 @@ export class SayCommand implements SlashCommand {
       const channel = member.voice.channel;
       if (!channel) return "💡 Join a voice channel and I'll say it out loud too.";
 
-      const { guild } = member;
-      const spoken = toSpeakable(text, {
-        user: (id) => guild.members.cache.get(id)?.displayName,
-        role: (id) => guild.roles.cache.get(id)?.name,
-        channel: (id) => guild.channels.cache.get(id)?.name,
-      });
+      const spoken = toSpeakable(text, mentionNames(member.guild));
       if (!spoken) return "🔇 Not spoken: there are no words in it.";
 
       const limit = voice === "missile" ? SONG_MAX_CHARS : SPEECH_MAX_CHARS;

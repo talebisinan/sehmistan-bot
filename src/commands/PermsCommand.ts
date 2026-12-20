@@ -146,6 +146,18 @@ export class PermsCommand implements SlashCommand {
             : "➖ Join a voice channel to check.",
         },
         {
+          name: "⚖️ /mahkeme and 💣 /bomba",
+          value: voiceChannel
+            ? [
+                "Bot (without Move Members nobody is actually thrown out):",
+                permissionLine(voicePermissions, Flags.ViewChannel, "View Channel"),
+                permissionLine(voicePermissions, Flags.Connect, "Connect"),
+                permissionLine(voicePermissions, Flags.Speak, "Speak"),
+                permissionLine(voicePermissions, Flags.MoveMembers, "Move Members"),
+              ].join("\n")
+            : "➖ Join a voice channel to check.",
+        },
+        {
           name: "🚶 /takewalk",
           value: voiceChannel
             ? [

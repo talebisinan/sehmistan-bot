@@ -1,0 +1,18 @@
+# CPU builds of PyTorch: the regular ones are gigabytes of GPU libraries
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+torchaudio==2.11.1+cpu
+einops==0.8.2
+librosa==0.11.0
+numpy==2.4.6
+huggingface_hub==2.7.0
+safetensors==0.8.0
+soundfile==0.14.0
+transformers==5.27.0
+pydantic==2.14.4
+tqdm==4.70.1
+numba==0.68.1
+scipy==1.17.1
+scikit-learn==1.9.1
+tokenizers==0.23.3
+regex==2026.12.8

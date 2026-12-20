@@ -83,13 +83,16 @@ export class WalkService {
 
   /**
    * Walks `target` through `steps` other voice channels, then always returns
-   * them home (even on failure). Returns the names of channels visited.
+   * them home (even on failure). Returns the names of channels visited. The
+   * bot comes along unless `follow` is false, which keeps it (and its music)
+   * where it is.
    */
   async takeOnWalk(
     target: GuildMember,
     originalChannel: VoiceBasedChannel,
     steps: number,
     reason: string,
+    { follow = true }: { follow?: boolean } = {},
   ): Promise<string[]> {
     const walkChannels = this.getWalkableChannels(originalChannel);
     if (walkChannels.length === 0) {
@@ -123,13 +126,13 @@ export class WalkService {
         }
 
         const nextChannel = availableChannels[i % availableChannels.length]!;
-        await this.joinChannel(nextChannel);
+        if (follow) await this.joinChannel(nextChannel);
         await target.voice.setChannel(nextChannel, reason);
         visited.push(nextChannel.name);
         await sleep(TAKE_A_WALK_STEP_DELAY_MS);
       }
     } finally {
-      await this.joinChannel(originalChannel).catch(() => {});
+      if (follow) await this.joinChannel(originalChannel).catch(() => {});
       if (target.voice.channelId) {
         await target.voice
           .setChannel(originalChannel, `${reason} — returning home`)

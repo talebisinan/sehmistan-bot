@@ -8,6 +8,7 @@ node_modules
 .DS_Store
 youtube-cookies.txt
 tests
+leyla
 .github
 docker-compose.override.yml
 data

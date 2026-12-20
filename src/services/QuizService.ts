@@ -9,6 +9,7 @@ import {
   type VoiceBasedChannel,
 } from "discord.js";
 import { EMBED_COLOR } from "../shared/constants";
+import { abortableSleep } from "../shared/format";
 import {
   buildChoices,
   cleanTitle,
@@ -92,6 +93,7 @@ export class QuizService {
     const guildId = channel.guild.id;
     const music = this.registry.forGuild(guildId);
     if (this.games.has(guildId)) throw new Error("A quiz is already running here. `/quiz stop` ends it.");
+    if (music.isLocked()) throw new Error("Another game is running here — wait for it to finish.");
     if (music.isBusy()) throw new Error("Music is playing — `/stop` it first, then start the quiz.");
     const botChannel = music.getVoiceChannelId();
     if (botChannel && botChannel !== channel.id) throw new Error(`I'm in <#${botChannel}> right now.`);
@@ -389,17 +391,4 @@ export class QuizService {
     this.games.delete(guildId);
     this.registry.forGuild(guildId).unlock();
   }
-}
-
-function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const timer = setTimeout(done, ms);
-    function done() {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    }
-    signal.addEventListener("abort", done, { once: true });
-  });
 }
