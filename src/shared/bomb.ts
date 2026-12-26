@@ -8,7 +8,7 @@ export const BOMB_MAX_PLAYERS = 20;
 const MIN_FUSE_SEC = 15;
 const MAX_FUSE_SEC = 38;
 
-/** Nobody is told how long it is, only how fast it ticks. */
+/** Nobody is told how long it is. */
 export function pickFuseSec(random: () => number = Math.random): number {
   return MIN_FUSE_SEC + random() * (MAX_FUSE_SEC - MIN_FUSE_SEC);
 }

@@ -21,14 +21,12 @@ import { JoinSoundService } from "./services/JoinSoundService";
 import { QuizService } from "./services/QuizService";
 import { SpeechService } from "./services/SpeechService";
 import { VoicevoxClient } from "./services/VoicevoxClient";
-import { LeylaClient } from "./services/LeylaClient";
 import { TrialService } from "./services/TrialService";
 import { BombService } from "./services/BombService";
 import { cleanupStaleTempFiles } from "./services/MusicService";
 
 // Commands
 import { BombaCommand } from "./commands/BombaCommand";
-import { HaberCommand } from "./commands/HaberCommand";
 import { MahkemeCommand } from "./commands/MahkemeCommand";
 import { PlayCommand } from "./commands/PlayCommand";
 import { PlaylistSearchCommand } from "./commands/PlaylistSearchCommand";
@@ -101,8 +99,7 @@ const joinSoundStore = new JoinSoundStore(config.dataDir);
 const joinSoundService = new JoinSoundService(joinSoundStore, musicRegistry);
 const quizService = new QuizService(musicRegistry, ytdlpService, clipExtractor);
 const voicevox = config.voicevoxUrl ? new VoicevoxClient(config.voicevoxUrl) : null;
-const leyla = config.leylaUrl ? new LeylaClient(config.leylaUrl) : null;
-const speechService = new SpeechService(musicRegistry, config.piperDir, voicevox, leyla);
+const speechService = new SpeechService(musicRegistry, config.piperDir, voicevox);
 const trialService = new TrialService(musicRegistry, speechService, walkService);
 const bombService = new BombService(musicRegistry, speechService);
 
@@ -130,7 +127,6 @@ const commands: SlashCommand[] = [
   new LotteryCommand(),
   new JoinSoundCommand(joinSoundStore, joinSoundService, clipExtractor, ytdlpService),
   new QuizCommand(voiceGuard, quizService),
-  new HaberCommand(speechService),
   new MahkemeCommand(voiceGuard, trialService),
   new BombaCommand(voiceGuard, bombService),
   new PermsCommand(walkService),

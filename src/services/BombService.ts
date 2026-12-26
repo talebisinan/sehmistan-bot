@@ -19,15 +19,10 @@ import {
 import { EMBED_COLOR } from "../shared/constants";
 import { sleep } from "../shared/format";
 import { shuffled } from "../shared/quiz";
-import { bombAudio } from "../shared/soundEffects";
 import { toSpeakable } from "../shared/speech";
-import { silence } from "../shared/synth";
 import { clipAccess } from "./clipAccess";
 import type { MusicServiceRegistry } from "./MusicServiceRegistry";
 import { mentionNames, type SpeechService } from "./SpeechService";
-
-/** Long enough to hear yourself explode before you're gone. */
-const KICK_DELAY_MS = 900;
 
 interface Game {
   id: string;
@@ -44,8 +39,8 @@ interface Game {
 
 /**
  * Runs `/bomba` games, one per guild: everyone in the voice channel plays, and
- * passes a ticking bomb around until it explodes and throws its holder out of
- * voice. Music waits while the bomb ticks.
+ * passes a bomb around until it explodes and throws its holder out of voice.
+ * No new music can be started during a game.
  */
 export class BombService {
   private readonly games = new Map<string, Game>();
@@ -116,26 +111,21 @@ export class BombService {
     music.lock("💣 Bomba oyunu sürüyor, patlamasını bekle!");
     try {
       const fuseSec = this.fuseSec();
-      const audio = bombAudio(fuseSec);
       const intro = await this.voice(`Dikkat, bomba! İlk kurban: ${this.nameOf(game, game.holder)}. Kaçın!`);
 
       game.phase = "live";
       await this.show(game, this.renderLive(game));
-      // Also gets the bot into the channel, so the fuse and its sound start together.
-      await music.playClip(channel, intro ?? silence(0.2));
-      const playing = music.playClip(channel, audio);
+      if (intro) await music.playClip(channel, intro);
       await sleep(fuseSec * 1000);
 
       game.phase = "over";
       const loser = game.players.get(game.holder)!;
       const taunt = this.voice(`${this.nameOf(game, loser.id)} patladı! Başımız sağ olsun.`);
-      await sleep(KICK_DELAY_MS);
       const fate = await this.throwOut(game, loser);
       await this.show(
         game,
         this.renderEnd("💥 BOOOM!", `**${loser} patladı!** ${fate}\n\nBomba ${game.passes} kez el değiştirdi.`),
       );
-      await playing;
       const pcm = await taunt;
       if (pcm) await music.playClip(channel, pcm);
     } catch (error) {

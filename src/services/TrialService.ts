@@ -12,7 +12,6 @@ import {
 } from "discord.js";
 import { EMBED_COLOR } from "../shared/constants";
 import { abortableSleep } from "../shared/format";
-import { gavel } from "../shared/soundEffects";
 import { toSpeakable } from "../shared/speech";
 import { countVotes, isConvicted, pickSentence, trialButtonId, type Sentence, type Vote } from "../shared/trial";
 import type { MusicServiceRegistry } from "./MusicServiceRegistry";
@@ -146,12 +145,10 @@ export class TrialService {
     }
   }
 
-  /** The judge, with his gavel. The trial goes on without him when he can't talk. */
+  /** The judge. The trial goes on without him when he can't talk. */
   private async say(trial: Trial, line: string): Promise<void> {
     try {
-      await this.speech.perform(trial.channel, async () =>
-        Buffer.concat([gavel(), await this.speech.synthesize(line, "demon")]),
-      );
+      await this.speech.speak(trial.channel, line, "demon");
     } catch (error) {
       console.error("❌ The judge lost his voice:", error);
     }

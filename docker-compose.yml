@@ -5,7 +5,6 @@ services:
     env_file: .env
     environment:
       VOICEVOX_URL: http://voicevox:50021
-      LEYLA_URL: http://leyla:8000
     restart: unless-stopped
     # Stay off the V-cache CCD (CPUs 0-5,12-17) that games are pinned to
     cpuset: "6-11,18-23"
@@ -25,15 +24,6 @@ services:
     restart: unless-stopped
     # Stay off the V-cache CCD (CPUs 0-5,12-17) that games are pinned to
     cpuset: "6-11,18-23"
-
-  # Leyla, the reporter of /haber (about a 1.1 GB download, when building). Only the bot can reach her.
-  leyla:
-    build: ./leyla
-    image: sehmistan-leyla
-    restart: unless-stopped
-    # Stay off the V-cache CCD (CPUs 0-5,12-17) that games are pinned to
-    cpuset: "6-11,18-23"
-    init: true
 
 volumes:
   bot-data:

@@ -5,10 +5,8 @@ import type { Writable } from "stream";
 import type { Guild, VoiceBasedChannel } from "discord.js";
 import { buildFilterChain, PCM_BYTES_PER_SEC, PCM_OUTPUT_ARGS, type AudioFilter } from "../shared/audioFilters";
 import { marchMix } from "../shared/marchSong";
-import { LIVE_LINK } from "../shared/news";
 import type { MentionNames } from "../shared/speech";
 import { clipAccess } from "./clipAccess";
-import type { LeylaClient } from "./LeylaClient";
 import type { MusicServiceRegistry } from "./MusicServiceRegistry";
 import type { VoicevoxClient } from "./VoicevoxClient";
 
@@ -50,7 +48,6 @@ export class SpeechService {
     private readonly registry: MusicServiceRegistry,
     private readonly piperDir: string | null,
     private readonly voicevox: VoicevoxClient | null = null,
-    private readonly leyla: LeylaClient | null = null,
   ) {}
 
   isAvailable(): boolean {
@@ -63,11 +60,6 @@ export class SpeechService {
    * doesn't make it hop in and out for every sentence.
    */
   async speak(channel: VoiceBasedChannel, text: string, effect: AudioFilter): Promise<SpeechResult> {
-    return this.perform(channel, () => this.synthesize(text, effect));
-  }
-
-  /** Like {@link speak}, for anything that is more than one voice: plays the PCM `produce` makes. */
-  async perform(channel: VoiceBasedChannel, produce: () => Promise<Buffer>): Promise<SpeechResult> {
     if (!this.isAvailable()) return "unavailable";
     const guildId = channel.guild.id;
     if (this.talking.has(guildId)) return "talking";
@@ -76,7 +68,7 @@ export class SpeechService {
 
     this.talking.add(guildId);
     try {
-      const pcm = await produce();
+      const pcm = await this.synthesize(text, effect);
       // A quiz may have started, or the bot moved, while it was synthesising.
       const now = clipAccess(this.registry, channel);
       if (now !== "ok") return now;
@@ -102,16 +94,6 @@ export class SpeechService {
       return finishWithFfmpeg([...PCM_OUTPUT_ARGS, "-i", "pipe:0"], marchMix(finaleSec), (stdin) => stdin.end(pcm));
     }
     return this.synthesizeWithPiper(text, effect);
-  }
-
-  /** A `/haber` report over the live link, by Leyla, or if she isn't there in the bot's own voice. */
-  async synthesizeReport(text: string): Promise<Buffer> {
-    const voice =
-      (await this.leyla?.speak(text).catch((error) => {
-        console.error("❌ Leyla can't report, using the bot's own voice:", error);
-        return null;
-      })) ?? (await this.synthesizeWithPiper(text, "off"));
-    return finishWithFfmpeg([...PCM_OUTPUT_ARGS, "-i", "pipe:0"], LIVE_LINK, (stdin) => stdin.end(voice));
   }
 
   private async synthesizeWithPiper(text: string, effect: AudioFilter): Promise<Buffer> {

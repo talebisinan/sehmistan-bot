@@ -51,8 +51,7 @@ describe("TrialService", () => {
     channel.members.set("9", person("9", true));
 
     const speech = {
-      perform: async (_: unknown, produce: () => Promise<Buffer>) => (await produce(), "spoken"),
-      synthesize: async (line: string) => (said.push(line), Buffer.alloc(4)),
+      speak: async (_: unknown, line: string) => (said.push(line), "spoken"),
     };
     const service = new TrialService(
       { forGuild: () => ({ isLocked: () => locked }) } as unknown as MusicServiceRegistry,

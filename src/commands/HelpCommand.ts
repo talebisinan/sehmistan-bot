@@ -42,7 +42,6 @@ export class HelpCommand implements SlashCommand {
           value: [
             "`/mahkeme <kisi> <suc>` — Put someone in your voice channel on trial; the channel votes, the judge sentences",
             "`/bomba` — Hot potato for everyone in your voice channel: whoever holds the bomb when it blows is thrown out",
-            "`/haber <haber>` — Your headline as 2000s Turkish breaking news, out loud if you're in voice",
             "`/quiz start <songs> [rounds]` — Guess-the-song quiz from a playlist or a theme (`/quiz stop` ends it)",
             "`/lottery` — Pick a random person from your current voice channel",
           ].join("\n"),

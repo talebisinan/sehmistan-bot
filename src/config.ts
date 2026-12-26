@@ -33,10 +33,7 @@ function loadConfig() {
   // VOICEVOX engine for the anime girl voice in /say (its own container in docker-compose.yml).
   const voicevoxUrl = process.env.VOICEVOX_URL?.trim().replace(/\/+$/, "") || null;
 
-  // Leyla, the reporter of /haber (her own container in docker-compose.yml).
-  const leylaUrl = process.env.LEYLA_URL?.trim().replace(/\/+$/, "") || null;
-
-  return { token, clientId, guildIds, dataDir, piperDir, voicevoxUrl, leylaUrl };
+  return { token, clientId, guildIds, dataDir, piperDir, voicevoxUrl };
 }
 
 export const config = loadConfig();
